@@ -1,0 +1,63 @@
+node_modules/
+.env
+.env.local
+.env.*.local
+dist/
+build/
+coverage/
+*.log
+*.err
+.server*.log
+.server*.err
+.client*.log
+.client*.err
+.dev*.log
+.dev*.err
+.start*.log
+.start*.err
+.where*.log
+.where*.err
+.DS_Store
+Thumbs.db
+
+# package-manager noise
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# editor/local machine files
+.idea/
+.vscode/
+.agents/
+.codex-tools/
+.git-history-backup-*/
+skills-lock.json
+*.swp
+*.swo
+
+# framework/cache output
+.vite/
+.cache/
+.parcel-cache/
+
+# test/browser artifacts
+.qa/
+playwright-report/
+test-results/
+screenshots/
+
+# Supabase local CLI artifacts; keep migrations and seed source tracked.
+supabase/.branches/
+supabase/.temp/
+
+# uploaded/generated media should live in Supabase Storage, not git.
+uploads/
+tmp/
+temp/
+data/imports/
+server/.tryon-test-result*.jpg
+doc for reference/*.zip
+
+# local setup notes with live dashboard credentials
+SETUP_DATA.md
