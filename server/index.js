@@ -36,8 +36,15 @@ dotenv.config({ path: resolve(dirname(fileURLToPath(import.meta.url)), '.env') }
 dotenv.config();
 
 const app = express();
+
+const parseOrigins = (value = '') => value
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
 const allowedOrigins = new Set([
-  process.env.FRONTEND_URL,
+  ...parseOrigins(process.env.FRONTEND_URL),
+  ...parseOrigins(process.env.CORS_ORIGINS),
   'http://localhost:3000',
   'http://127.0.0.1:3000'
 ].filter(Boolean));

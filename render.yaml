@@ -1,0 +1,61 @@
+services:
+  - type: web
+    name: thriftloop-api
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm install
+    startCommand: npm run start --workspace server
+    healthCheckPath: /health
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: FRONTEND_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: DIRECT_URL
+        sync: false
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false
+      - key: RAZORPAY_REFUND_SPEED
+        value: normal
+      - key: DEMO_PAYMENT_BYPASS
+        value: "true"
+      - key: SHIPROCKET_MODE
+        value: dummy
+      - key: SHIPROCKET_API_BASE_URL
+        value: https://apiv2.shiprocket.in/v1/external
+      - key: SHIPROCKET_SERVICEABILITY_URL
+        value: https://serviceability.shiprocket.in
+      - key: SHIPROCKET_EMAIL
+        sync: false
+      - key: SHIPROCKET_PASSWORD
+        sync: false
+      - key: SHIPROCKET_PICKUP_LOCATION
+        sync: false
+      - key: SHIPROCKET_COURIER_ID
+        sync: false
+      - key: TRYON_API_URL
+        sync: false
+      - key: TRYON_API_KEY
+        sync: false
+      - key: TRYON_API_CLOTHING_FIELD
+        value: clothing
+      - key: TRYON_API_PERSON_FIELD
+        value: person
+      - key: TRYON_API_TIMEOUT_MS
+        value: "15000"
