@@ -54,8 +54,8 @@ services:
       - key: TRYON_API_KEY
         sync: false
       - key: TRYON_API_CLOTHING_FIELD
-        value: clothing
+        value: url-apparel
       - key: TRYON_API_PERSON_FIELD
-        value: person
+        value: image
       - key: TRYON_API_TIMEOUT_MS
-        value: "15000"
+        value: "45000"

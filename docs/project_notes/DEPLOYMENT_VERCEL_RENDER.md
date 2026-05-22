@@ -94,9 +94,9 @@ SHIPROCKET_PICKUP_LOCATION=ThriftLoop Demo Pickup
 SHIPROCKET_COURIER_ID=
 TRYON_API_URL=<try-on provider endpoint>
 TRYON_API_KEY=<try-on provider key>
-TRYON_API_CLOTHING_FIELD=clothing
-TRYON_API_PERSON_FIELD=person
-TRYON_API_TIMEOUT_MS=15000
+TRYON_API_CLOTHING_FIELD=url-apparel
+TRYON_API_PERSON_FIELD=image
+TRYON_API_TIMEOUT_MS=45000
 ```
 
 For a real payment demo, set `DEMO_PAYMENT_BYPASS=false` and configure Razorpay webhooks. For college/demo testing, keep it `true` so **Pay now** records escrow without opening Razorpay.

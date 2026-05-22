@@ -1,7 +1,7 @@
 import express from 'express';
 import { createClient } from '@supabase/supabase-js';
 import { authGuard } from '../middleware/authGuard.js';
-import { callTryOnApi, uploadTryOnResult } from '../services/tryon.js';
+import { callTryOnApi, getTryOnProvider, uploadTryOnResult } from '../services/tryon.js';
 import { supabase } from '../services/supabase.js';
 import { asyncHandler, fail, ok } from '../utils/http.js';
 import { hydrateTryOnResult, hydrateTryOnResults, savedTryOnPhotoAccessError } from '../utils/tryonResult.js';
@@ -62,7 +62,10 @@ router.post('/', authGuard, asyncHandler(async (req, res) => {
     .eq('listing_id', listing_id)
     .eq('user_photo_path', photoKey)
     .maybeSingle();
-  if (cached) return ok(res, { ...await hydrateTryOnResult(cached), cached: true });
+  const liveProviderConfigured = !getTryOnProvider().is_mock;
+  if (cached && (!liveProviderConfigured || !cached.is_mock)) {
+    return ok(res, { ...await hydrateTryOnResult(cached), cached: true });
+  }
 
   let personBase64 = user_photo_base64;
   let storedPhotoPath = user_photo_path;
@@ -79,6 +82,23 @@ router.post('/', authGuard, asyncHandler(async (req, res) => {
 
   const tryOnResult = await callTryOnApi({ clothingUrl: listing.images[0], personBase64 });
   const stored = await uploadTryOnResult({ userId: req.user.id, buffer: tryOnResult.buffer });
+  const providerFallback = tryOnResult.is_mock && String(tryOnResult.provider || '').includes('fallback');
+  if (providerFallback) {
+    return ok(res, {
+      id: null,
+      listing_id,
+      user_photo_path: storedPhotoPath,
+      result_path: stored.storage_path,
+      result_url: stored.result_url,
+      provider: tryOnResult.provider,
+      provider_error: tryOnResult.provider_error,
+      is_mock: true,
+      cached: false,
+      transient: true,
+      preview_only: true
+    });
+  }
+
   const insertPayload = {
     user_id: req.user.id,
     listing_id,
@@ -114,6 +134,7 @@ router.post('/', authGuard, asyncHandler(async (req, res) => {
       result_path: stored.storage_path,
       result_url: stored.result_url,
       provider: tryOnResult.provider,
+      provider_error: tryOnResult.provider_error,
       is_mock: tryOnResult.is_mock,
       cached: false,
       transient: true
@@ -123,6 +144,7 @@ router.post('/', authGuard, asyncHandler(async (req, res) => {
   ok(res, {
     ...hydrated,
     provider: hydrated.provider || tryOnResult.provider,
+    provider_error: tryOnResult.provider_error,
     is_mock: hydrated.is_mock ?? tryOnResult.is_mock,
     cached: false
   });

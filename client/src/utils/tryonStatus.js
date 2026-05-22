@@ -1,5 +1,7 @@
 export const tryOnToastMessage = (result) => {
   if (result?.cached) return 'Loaded cached try-on';
+  if (result?.provider_error && /429/.test(result.provider_error)) return 'Try-on API limit reached; showing preview mode';
+  if (result?.preview_only) return 'Provider unavailable; showing preview mode';
   if (result?.transient) return 'Preview generated; history save needs database policy';
   if (result?.provider?.includes('fallback')) return 'Try-on preview generated';
   if (result?.is_mock) return 'Try-on preview generated';
@@ -10,6 +12,8 @@ export const tryOnBadges = (result) => {
   if (!result?.result_url) return [];
   const badges = [];
   if (result.cached) badges.push({ label: 'Loaded from cache', tone: '' });
+  if (result.provider_error && /429/.test(result.provider_error)) badges.push({ label: 'API limit reached', tone: 'warning' });
+  else if (result.provider_error) badges.push({ label: 'Provider fallback', tone: 'warning' });
   if (result.transient) badges.push({ label: 'Preview not saved', tone: 'warning' });
   if (result.provider?.includes('fallback')) badges.push({ label: 'Preview mode', tone: 'warning' });
   else if (result.is_mock) badges.push({ label: 'Preview mode', tone: 'warning' });

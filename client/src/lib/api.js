@@ -3,7 +3,7 @@ import supabase from './supabaseClient';
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000',
-  timeout: 30000
+  timeout: 75000
 });
 
 api.interceptors.request.use(async (config) => {

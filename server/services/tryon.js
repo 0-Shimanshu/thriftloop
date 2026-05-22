@@ -2,14 +2,15 @@ import axios from 'axios';
 import FormData from 'form-data';
 import { supabase } from './supabase.js';
 
+const stripImagePrefix = (value) => String(value || '').replace(/^data:image\/\w+;base64,/, '');
+
 const toBuffer = (value) => {
-  const clean = String(value || '').replace(/^data:image\/\w+;base64,/, '');
-  return Buffer.from(clean, 'base64');
+  return Buffer.from(stripImagePrefix(value), 'base64');
 };
 
 const providerTimeoutMs = () => {
-  const value = Number(process.env.TRYON_API_TIMEOUT_MS || 15000);
-  return Number.isFinite(value) && value > 0 ? value : 15000;
+  const value = Number(process.env.TRYON_API_TIMEOUT_MS || 45000);
+  return Number.isFinite(value) && value > 0 ? value : 45000;
 };
 
 const providerFailureMessage = (error) => {
@@ -27,6 +28,15 @@ const demoTryOnResult = (personBase64, metadata = {}) => ({
   buffer: toBuffer(personBase64)
 });
 
+const rapidApiHost = (url = '') => {
+  const hostMatch = String(url).match(/https?:\/\/([^/]+)/);
+  return hostMatch?.[1] || '';
+};
+
+export const isRapidApiFormProvider = (url = process.env.TRYON_API_URL) => (
+  rapidApiHost(url) === 'virtual-try-on7.p.rapidapi.com'
+);
+
 export const getTryOnProvider = (env = process.env) => {
   if (!env.TRYON_API_URL || !env.TRYON_API_KEY) {
     return { provider: 'mock', is_mock: true };
@@ -37,6 +47,93 @@ export const getTryOnProvider = (env = process.env) => {
   return { provider: 'custom', is_mock: false };
 };
 
+export const buildRapidApiTryOnPayload = ({ clothingUrl, personBase64 }) => {
+  const payload = new URLSearchParams();
+  payload.set('image', stripImagePrefix(personBase64));
+  payload.set('url', '');
+  payload.set('image-apparel', '');
+  payload.set('url-apparel', clothingUrl);
+  return payload;
+};
+
+const looksLikeBase64Image = (value) => {
+  const clean = stripImagePrefix(value).trim();
+  if (clean.length < 128 || /[^a-zA-Z0-9+/=]/.test(clean)) return false;
+  const buffer = Buffer.from(clean, 'base64');
+  return (
+    buffer.subarray(0, 2).equals(Buffer.from([0xff, 0xd8])) ||
+    buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) ||
+    buffer.subarray(0, 4).toString('ascii') === 'RIFF'
+  );
+};
+
+const findOutputImage = (value) => {
+  if (!value) return null;
+  if (typeof value === 'string') {
+    if (/^data:image\//i.test(value) || looksLikeBase64Image(value)) return { type: 'base64', value };
+    if (/^https?:\/\//i.test(value)) return { type: 'url', value };
+    return null;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const found = findOutputImage(item);
+      if (found) return found;
+    }
+    return null;
+  }
+  if (typeof value === 'object') {
+    const preferredKeys = [
+      'result',
+      'results',
+      'entities',
+      'output',
+      'outputs',
+      'image',
+      'image_base64',
+      'output_base64',
+      'result_url',
+      'output_url',
+      'image_url',
+      'generated_image',
+      'generated_image_url',
+      'data'
+    ];
+    for (const key of preferredKeys) {
+      if (key in value) {
+        const found = findOutputImage(value[key]);
+        if (found) return found;
+      }
+    }
+  }
+  return null;
+};
+
+const fetchOutputImage = async (output, providerInfo) => {
+  if (!output) throw new Error('provider JSON did not include an output image');
+  if (output.type === 'base64') return { ...providerInfo, buffer: toBuffer(output.value) };
+  const image = await axios.get(output.value, {
+    responseType: 'arraybuffer',
+    timeout: providerTimeoutMs()
+  });
+  return { ...providerInfo, buffer: Buffer.from(image.data) };
+};
+
+const callRapidApiFormProvider = async ({ clothingUrl, personBase64, providerInfo }) => {
+  const response = await axios.post(
+    process.env.TRYON_API_URL,
+    buildRapidApiTryOnPayload({ clothingUrl, personBase64 }),
+    {
+      headers: {
+        'x-rapidapi-key': process.env.TRYON_API_KEY,
+        'x-rapidapi-host': rapidApiHost(process.env.TRYON_API_URL),
+        'Content-Type': 'application/x-www-form-urlencoded'
+      },
+      timeout: providerTimeoutMs()
+    }
+  );
+  return fetchOutputImage(findOutputImage(response.data), providerInfo);
+};
+
 export const callTryOnApi = async ({ clothingUrl, personBase64 }) => {
   const providerInfo = getTryOnProvider();
 
@@ -45,6 +142,10 @@ export const callTryOnApi = async ({ clothingUrl, personBase64 }) => {
   }
 
   try {
+    if (isRapidApiFormProvider()) {
+      return await callRapidApiFormProvider({ clothingUrl, personBase64, providerInfo });
+    }
+
     const form = new FormData();
     form.append(process.env.TRYON_API_CLOTHING_FIELD || 'clothing', clothingUrl);
     form.append(
@@ -72,19 +173,7 @@ export const callTryOnApi = async ({ clothingUrl, personBase64 }) => {
 
     if (contentType.includes('application/json')) {
       const json = JSON.parse(Buffer.from(response.data).toString('utf8'));
-      const base64 = json.image || json.result || json.output_base64;
-      if (base64) return { ...providerInfo, buffer: toBuffer(base64) };
-
-      const url = json.url || json.result_url || json.output_url;
-      if (url) {
-        const image = await axios.get(url, {
-          responseType: 'arraybuffer',
-          timeout: providerTimeoutMs()
-        });
-        return { ...providerInfo, buffer: Buffer.from(image.data) };
-      }
-
-      throw new Error('provider JSON did not include an output image');
+      return await fetchOutputImage(findOutputImage(json), providerInfo);
     }
 
     return { ...providerInfo, buffer: Buffer.from(response.data) };

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { callTryOnApi, getTryOnProvider } from '../services/tryon.js';
+import { buildRapidApiTryOnPayload, callTryOnApi, getTryOnProvider, isRapidApiFormProvider } from '../services/tryon.js';
 
 test('try-on provider falls back to explicit mock mode without API config', () => {
   assert.deepEqual(getTryOnProvider({}), { provider: 'mock', is_mock: true });
@@ -17,6 +17,21 @@ test('try-on provider labels RapidAPI and custom integrations', () => {
     getTryOnProvider({ TRYON_API_URL: 'https://api.example.com/tryon', TRYON_API_KEY: 'secret' }),
     { provider: 'custom', is_mock: false }
   );
+});
+
+test('virtual try-on RapidAPI host uses form encoded payload fields', () => {
+  assert.equal(isRapidApiFormProvider('https://virtual-try-on7.p.rapidapi.com/results'), true);
+  assert.equal(isRapidApiFormProvider('https://other-provider.p.rapidapi.com/results'), false);
+
+  const payload = buildRapidApiTryOnPayload({
+    clothingUrl: 'https://example.com/apparel.jpg',
+    personBase64: 'data:image/jpeg;base64,cGVyc29u'
+  });
+
+  assert.equal(payload.get('image'), 'cGVyc29u');
+  assert.equal(payload.get('url'), '');
+  assert.equal(payload.get('image-apparel'), '');
+  assert.equal(payload.get('url-apparel'), 'https://example.com/apparel.jpg');
 });
 
 test('mock try-on API returns the submitted photo buffer with metadata', async () => {
