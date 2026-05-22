@@ -74,12 +74,21 @@ test('rental disputed state keeps escrow held for admin review', () => {
   });
 });
 
-test('rental return photos can only be submitted after rental is active', () => {
+test('rental return photos unlock only after active rental handoff is confirmed', () => {
   assert.equal(rentalReturnSubmissionError({ status: 'booked' }), 'Rental must be active before return photos can be submitted');
-  assert.equal(rentalReturnSubmissionError({ status: 'active' }), '');
+  assert.equal(
+    rentalReturnSubmissionError({ status: 'active', transaction: { status: 'escrow_held' } }),
+    'Item handoff or delivery must be confirmed before return photos can be submitted'
+  );
+  assert.equal(rentalReturnSubmissionError({ status: 'active', transaction: { status: 'return_window_open' } }), '');
   assert.equal(canSubmitRentalReturn({ status: 'booked' }), false);
-  assert.equal(canSubmitRentalReturn({ status: 'active' }), true);
+  assert.equal(canSubmitRentalReturn({ status: 'active', transaction: { status: 'escrow_held' } }), false);
+  assert.equal(canSubmitRentalReturn({ status: 'active', transaction: { status: 'return_window_open' } }), true);
   assert.match(rentalReturnStatusMessage({ status: 'booked' }), /not active yet/);
+  assert.match(
+    rentalReturnStatusMessage({ status: 'active', transaction: { status: 'escrow_held' } }),
+    /meetup QR confirmation or delivery receipt/
+  );
 });
 
 test('disputed rental returns are admin-only for processing', () => {

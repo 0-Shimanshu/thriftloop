@@ -2,6 +2,7 @@ import express from 'express';
 import { authGuard } from '../middleware/authGuard.js';
 import { createPaymentOrder, verifyPayment } from '../services/razorpay.js';
 import { supabase } from '../services/supabase.js';
+import { demoPaymentIds, isDemoPaymentEnabled } from '../utils/demoPayment.js';
 import { cleanDeliveryAddress } from '../utils/deliveryAddress.js';
 import { effectiveListingPrice, isOfferExpired, validateOfferCheckout } from '../utils/offerPricing.js';
 import { applyHandoffSideEffects, manualHandoffError } from '../utils/handoff.js';
@@ -11,15 +12,6 @@ import { paymentConfirmationError } from '../utils/paymentConfirmation.js';
 import { refundEscrowForTransaction } from '../utils/refunds.js';
 
 const router = express.Router();
-const isDemoPaymentBypass = () => process.env.DEMO_PAYMENT_BYPASS === 'true';
-const demoPaymentIds = (prefix, id) => {
-  const stamp = Date.now();
-  const shortId = String(id || '').slice(0, 8) || 'payment';
-  return {
-    orderId: `demo_order_${prefix}_${shortId}_${stamp}`,
-    paymentId: `demo_payment_${prefix}_${shortId}_${stamp}`
-  };
-};
 
 router.get('/me', authGuard, asyncHandler(async (req, res) => {
   const role = req.query.role === 'seller' ? 'seller_id' : 'buyer_id';
@@ -122,40 +114,6 @@ router.post('/payment-order', authGuard, asyncHandler(async (req, res) => {
   if (!txn) return fail(res, 404, 'Transaction not found');
   if (!['pending', 'payment_created'].includes(txn.status)) return fail(res, 400, 'Payment cannot be created now');
 
-  if (isDemoPaymentBypass()) {
-    const { orderId, paymentId } = demoPaymentIds('txn', txn.id);
-    const { data: paidTxn, error } = await supabase
-      .from('transactions')
-      .update({
-        status: 'escrow_held',
-        escrow_status: 'held',
-        razorpay_order_id: orderId,
-        razorpay_payment_id: paymentId
-      })
-      .eq('id', txn.id)
-      .eq('buyer_id', req.user.id)
-      .in('status', ['pending', 'payment_created'])
-      .select()
-      .single();
-    if (error || !paidTxn) return fail(res, 400, 'Could not confirm demo payment');
-
-    await supabase.from('notifications').insert({
-      user_id: paidTxn.seller_id,
-      type: 'listing_sold',
-      title: 'Payment received',
-      content: 'Demo payment is held in escrow. Schedule meetup or delivery next.',
-      metadata: { transaction_id: paidTxn.id, listing_id: paidTxn.listing_id, demo: true }
-    });
-
-    return ok(res, {
-      demo_payment_confirmed: true,
-      transaction: paidTxn,
-      order_id: orderId,
-      amount: Number(paidTxn.amount) * 100,
-      currency: 'INR'
-    });
-  }
-
   const order = await createPaymentOrder(txn.amount, { transaction_id: txn.id });
   await supabase
     .from('transactions')
@@ -215,6 +173,46 @@ router.post('/confirm-payment', authGuard, asyncHandler(async (req, res) => {
     title: 'Payment received',
     content: 'Payment is held in escrow. Schedule meetup or delivery next.',
     metadata: { transaction_id: txn.id, listing_id: txn.listing_id }
+  });
+
+  ok(res, txn);
+}));
+
+router.post('/demo-confirm-payment', authGuard, asyncHandler(async (req, res) => {
+  if (!isDemoPaymentEnabled()) return fail(res, 403, 'Demo payment shortcut is disabled');
+  const { transaction_id } = req.body;
+  const { data: existingTxn } = await supabase
+    .from('transactions')
+    .select('*')
+    .eq('id', transaction_id)
+    .eq('buyer_id', req.user.id)
+    .maybeSingle();
+  if (!existingTxn) return fail(res, 404, 'Transaction not found');
+  if (!['pending', 'payment_created'].includes(existingTxn.status)) return fail(res, 400, 'Payment cannot be confirmed now');
+
+  const ids = demoPaymentIds('txn', existingTxn.id);
+  const orderId = existingTxn.razorpay_order_id || ids.orderId;
+  const { data: txn, error } = await supabase
+    .from('transactions')
+    .update({
+      status: 'escrow_held',
+      escrow_status: 'held',
+      razorpay_order_id: orderId,
+      razorpay_payment_id: ids.paymentId
+    })
+    .eq('id', existingTxn.id)
+    .eq('buyer_id', req.user.id)
+    .in('status', ['pending', 'payment_created'])
+    .select()
+    .single();
+  if (error || !txn) return fail(res, 400, 'Could not confirm demo payment');
+
+  await supabase.from('notifications').insert({
+    user_id: txn.seller_id,
+    type: 'listing_sold',
+    title: 'Payment received',
+    content: 'Payment is held in escrow. Schedule meetup or delivery next.',
+    metadata: { transaction_id: txn.id, listing_id: txn.listing_id, demo_payment: true }
   });
 
   ok(res, txn);
@@ -326,9 +324,23 @@ router.put('/:id/confirm-delivery', authGuard, asyncHandler(async (req, res) => 
 }));
 
 router.put('/:id/cancel', authGuard, asyncHandler(async (req, res) => {
-  const { data: txn } = await supabase.from('transactions').select('*').eq('id', req.params.id).maybeSingle();
+  const [{ data: txn }, { data: existingMeetup }] = await Promise.all([
+    supabase.from('transactions').select('*').eq('id', req.params.id).maybeSingle(),
+    supabase.from('meetups').select('id, status').eq('transaction_id', req.params.id).maybeSingle()
+  ]);
   if (!txn) return fail(res, 404, 'Transaction not found');
-  if (txn.buyer_id !== req.user.id && req.profile?.role !== 'admin') return fail(res, 403, 'Only buyer can cancel');
+  const isBuyer = txn.buyer_id === req.user.id;
+  const isSeller = txn.seller_id === req.user.id;
+  const isAdmin = req.profile?.role === 'admin';
+  const unpaid = ['pending', 'payment_created'].includes(txn.status);
+  const beforeHandoff = (
+    txn.status === 'escrow_held'
+    && !txn.delivery_awb
+    && (!existingMeetup || ['scheduled', 'active'].includes(existingMeetup.status))
+  );
+  if (!isBuyer && !isAdmin && !(isSeller && (unpaid || beforeHandoff))) {
+    return fail(res, 403, unpaid || beforeHandoff ? 'Only buyer, seller, or admin can cancel before handoff' : 'Only buyer can cancel after fulfillment starts');
+  }
   if (!['pending', 'payment_created', 'escrow_held'].includes(txn.status)) return fail(res, 400, 'Cannot cancel at this stage');
 
   let refundUpdate = {};
@@ -356,6 +368,19 @@ router.put('/:id/cancel', authGuard, asyncHandler(async (req, res) => {
     await supabase.from('listings').update({ status: 'active', reserved_for: null, reserved_until: null }).eq('id', txn.listing_id);
     if (txn.type === 'rental') await supabase.from('rentals').update({ status: 'cancelled' }).eq('transaction_id', txn.id);
   }
+  if (existingMeetup && ['scheduled', 'active'].includes(existingMeetup.status)) {
+    await supabase.from('meetups').delete().eq('id', existingMeetup.id);
+  }
+  const recipientId = isBuyer ? txn.seller_id : txn.buyer_id;
+  await supabase.from('notifications').insert({
+    user_id: recipientId,
+    type: 'delivery_update',
+    title: unpaid ? 'Checkout cancelled' : 'Order cancelled',
+    content: unpaid
+      ? 'The unpaid reservation was cancelled and the listing is available again.'
+      : 'The order was cancelled and escrow has been refunded.',
+    metadata: { transaction_id: txn.id, listing_id: txn.listing_id }
+  });
   ok(res, { cancelled: true });
 }));
 

@@ -27,7 +27,7 @@ The three-photo rule makes condition proof visible before a buyer commits.
 2. Buyer starts checkout.
 3. Transaction is created.
 4. Listing becomes reserved.
-5. Payment is created or demo-confirmed.
+5. Payment order is created in Razorpay and confirmed after signature verification.
 6. Escrow status moves to held.
 7. Seller chooses handoff/delivery.
 8. Buyer confirms receipt or QR handoff completes.

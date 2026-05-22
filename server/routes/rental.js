@@ -2,6 +2,7 @@ import express from 'express';
 import { authGuard } from '../middleware/authGuard.js';
 import { createPaymentOrder, verifyPayment } from '../services/razorpay.js';
 import { supabase } from '../services/supabase.js';
+import { demoPaymentIds, isDemoPaymentEnabled } from '../utils/demoPayment.js';
 import { asyncHandler, fail, ok } from '../utils/http.js';
 import { paymentConfirmationError } from '../utils/paymentConfirmation.js';
 import { refundEscrowForTransaction } from '../utils/refunds.js';
@@ -15,15 +16,6 @@ import { logSustainability } from '../utils/sustainability.js';
 import { recalculateTrustScores } from '../utils/trustScore.js';
 
 const router = express.Router();
-const isDemoPaymentBypass = () => process.env.DEMO_PAYMENT_BYPASS === 'true';
-const demoPaymentIds = (prefix, id) => {
-  const stamp = Date.now();
-  const shortId = String(id || '').slice(0, 8) || 'payment';
-  return {
-    orderId: `demo_order_${prefix}_${shortId}_${stamp}`,
-    paymentId: `demo_payment_${prefix}_${shortId}_${stamp}`
-  };
-};
 
 const signReturnPhoto = async (value) => {
   if (!value) return null;
@@ -237,43 +229,6 @@ router.post('/payment-order', authGuard, asyncHandler(async (req, res) => {
   if (!['approved', 'booked'].includes(rental.status)) return fail(res, 400, 'Rental cannot be paid at this stage');
   if (!['pending', 'payment_created'].includes(rental.transaction.status)) return fail(res, 400, 'Payment cannot be created now');
 
-  if (isDemoPaymentBypass()) {
-    const { orderId, paymentId } = demoPaymentIds('rental', rental.id);
-    const { data: txn, error: transactionError } = await supabase
-      .from('transactions')
-      .update({
-        status: 'escrow_held',
-        escrow_status: 'held',
-        razorpay_order_id: orderId,
-        razorpay_payment_id: paymentId
-      })
-      .eq('id', rental.transaction_id)
-      .in('status', ['pending', 'payment_created'])
-      .select()
-      .single();
-    if (transactionError || !txn) return fail(res, 400, 'Could not confirm demo rental payment');
-
-    await Promise.all([
-      supabase.from('rentals').update({ status: 'active' }).eq('id', rental.id),
-      supabase.from('listings').update({ status: 'rented' }).eq('id', rental.listing_id),
-      supabase.from('notifications').insert({
-        user_id: rental.owner_id,
-        type: 'rental_return_due',
-        title: 'Rental paid',
-        content: 'Demo rent and deposit are held in escrow. Coordinate handoff with the renter.',
-        metadata: { rental_id: rental.id, transaction_id: rental.transaction_id, demo: true }
-      })
-    ]);
-
-    return ok(res, {
-      demo_payment_confirmed: true,
-      transaction: txn,
-      order_id: orderId,
-      amount: Number(txn.amount) * 100,
-      currency: 'INR'
-    });
-  }
-
   const order = await createPaymentOrder(rental.transaction.amount, { rental_id: rental.id, transaction_id: rental.transaction_id });
   await supabase.from('transactions').update({ status: 'payment_created', razorpay_order_id: order.id }).eq('id', rental.transaction_id);
   ok(res, {
@@ -334,6 +289,52 @@ router.post('/confirm-payment', authGuard, asyncHandler(async (req, res) => {
     title: 'Rental paid',
     content: 'Rent and deposit are held in escrow. Coordinate handoff with the renter.',
     metadata: { rental_id: rental.id, transaction_id: rental.transaction_id }
+  });
+
+  ok(res, txn);
+}));
+
+router.post('/demo-confirm-payment', authGuard, asyncHandler(async (req, res) => {
+  if (!isDemoPaymentEnabled()) return fail(res, 403, 'Demo payment shortcut is disabled');
+  const { rental_id } = req.body;
+  const { data: rental } = await supabase
+    .from('rentals')
+    .select('*, transaction:transactions(*)')
+    .eq('id', rental_id)
+    .eq('renter_id', req.user.id)
+    .maybeSingle();
+  if (!rental) return fail(res, 404, 'Rental not found');
+  if (rental.status === 'requested') return fail(res, 409, 'Seller must approve this rental before payment');
+  if (!['approved', 'booked'].includes(rental.status)) return fail(res, 400, 'Rental cannot be paid at this stage');
+  if (!['pending', 'payment_created'].includes(rental.transaction.status)) return fail(res, 400, 'Payment cannot be confirmed now');
+
+  const ids = demoPaymentIds('rental', rental.id);
+  const orderId = rental.transaction.razorpay_order_id || ids.orderId;
+  const { data: txn, error: transactionError } = await supabase
+    .from('transactions')
+    .update({
+      status: 'escrow_held',
+      escrow_status: 'held',
+      razorpay_order_id: orderId,
+      razorpay_payment_id: ids.paymentId
+    })
+    .eq('id', rental.transaction_id)
+    .in('status', ['pending', 'payment_created'])
+    .select()
+    .single();
+  if (transactionError || !txn) return fail(res, 400, 'Could not confirm demo rental payment');
+
+  await Promise.all([
+    supabase.from('rentals').update({ status: 'active' }).eq('id', rental.id),
+    supabase.from('listings').update({ status: 'rented' }).eq('id', rental.listing_id)
+  ]);
+
+  await supabase.from('notifications').insert({
+    user_id: rental.owner_id,
+    type: 'rental_return_due',
+    title: 'Rental paid',
+    content: 'Rent and deposit are held in escrow. Coordinate handoff with the renter.',
+    metadata: { rental_id: rental.id, transaction_id: rental.transaction_id, demo_payment: true }
   });
 
   ok(res, txn);

@@ -2,6 +2,7 @@ import express from 'express';
 import { authGuard } from '../middleware/authGuard.js';
 import { createPaymentOrder, verifyPayment } from '../services/razorpay.js';
 import { supabase } from '../services/supabase.js';
+import { demoPaymentIds, isDemoPaymentEnabled } from '../utils/demoPayment.js';
 import { asyncHandler, fail, ok } from '../utils/http.js';
 import { paymentConfirmationError } from '../utils/paymentConfirmation.js';
 import { refundSwapPayments } from '../utils/refunds.js';
@@ -237,6 +238,86 @@ router.put('/:id/pay-gap', authGuard, asyncHandler(async (req, res) => {
       await supabase.from('notifications').insert([
         { user_id: swapForPayment.user_a, type: 'swap_matched', title: 'Swap escrow held', content: 'Both swap payments are held. Schedule the handoff from the order page.', metadata: { swap_id: swapForPayment.id, transaction_id: txn.id } },
         { user_id: swapForPayment.user_b, type: 'swap_matched', title: 'Swap escrow held', content: 'Both swap payments are held. Schedule the handoff from the order page.', metadata: { swap_id: swapForPayment.id, transaction_id: txn.id } }
+      ]);
+    }
+  }
+
+  ok(res, { paid: true, all_paid: allPaid, transaction_id: transactionId });
+}));
+
+router.put('/:id/demo-pay-gap', authGuard, asyncHandler(async (req, res) => {
+  if (!isDemoPaymentEnabled()) return fail(res, 403, 'Demo payment shortcut is disabled');
+  const { data: existingPayment } = await supabase
+    .from('swap_payments')
+    .select('*')
+    .eq('swap_id', req.params.id)
+    .eq('user_id', req.user.id)
+    .maybeSingle();
+  if (!existingPayment) return fail(res, 404, 'Swap payment not found');
+
+  const { data: swapForPayment } = await supabase
+    .from('swaps')
+    .select('*, listing_a:listings!listing_id_a(status, available_for), listing_b:listings!listing_id_b(status, available_for)')
+    .eq('id', req.params.id)
+    .maybeSingle();
+  if (!swapForPayment) return fail(res, 404, 'Swap not found');
+  if (!['payment_pending', 'escrow_held'].includes(swapForPayment.status)) return fail(res, 400, 'Swap is not payable');
+  const availabilityError = swapAvailabilityError({ listingA: swapForPayment.listing_a, listingB: swapForPayment.listing_b });
+  if (availabilityError) return fail(res, 400, availabilityError);
+  if (existingPayment.status === 'paid') {
+    const { data: currentPayments } = await supabase.from('swap_payments').select('*').eq('swap_id', req.params.id);
+    return ok(res, {
+      paid: true,
+      all_paid: allSwapPaymentsPaid(currentPayments || []),
+      transaction_id: swapForPayment.transaction_id || null
+    });
+  }
+  if (swapForPayment.status !== 'payment_pending') return fail(res, 400, 'Swap is not waiting for payment');
+
+  const ids = demoPaymentIds('swap', existingPayment.id);
+  const orderId = existingPayment.razorpay_order_id || ids.orderId;
+  const { data: payment, error: paymentError } = await supabase
+    .from('swap_payments')
+    .update({
+      status: 'paid',
+      amount_paid: Number(existingPayment.amount_due),
+      razorpay_order_id: orderId,
+      razorpay_payment_id: ids.paymentId
+    })
+    .eq('swap_id', req.params.id)
+    .eq('user_id', req.user.id)
+    .eq('status', 'pending')
+    .select()
+    .single();
+  if (paymentError || !payment) return fail(res, 400, 'Could not record demo swap payment');
+
+  const { data: payments } = await supabase.from('swap_payments').select('*').eq('swap_id', req.params.id);
+  const allPaid = allSwapPaymentsPaid(payments || []);
+  let transactionId = null;
+  if (allPaid) {
+    transactionId = swapForPayment.transaction_id;
+    if (shouldCreateSwapTransaction({ payments: payments || [], transactionId: swapForPayment.transaction_id })) {
+      const { data: txn, error: transactionError } = await supabase
+        .from('transactions')
+        .insert({
+          buyer_id: swapForPayment.user_a,
+          seller_id: swapForPayment.user_b,
+          listing_id: swapForPayment.listing_id_b,
+          type: 'swap',
+          status: 'escrow_held',
+          escrow_status: 'held',
+          amount: Number(swapForPayment.gap_payment) + Number(swapForPayment.deposit_a) + Number(swapForPayment.deposit_b),
+          delivery_type: 'meetup'
+        })
+        .select()
+        .single();
+      if (transactionError) return fail(res, 400, 'Could not create swap transaction');
+      transactionId = txn.id;
+      await supabase.from('swaps').update({ status: 'escrow_held', transaction_id: txn.id }).eq('id', swapForPayment.id);
+      await supabase.from('listings').update({ status: 'reserved' }).in('id', [swapForPayment.listing_id_a, swapForPayment.listing_id_b]);
+      await supabase.from('notifications').insert([
+        { user_id: swapForPayment.user_a, type: 'swap_matched', title: 'Swap escrow held', content: 'Both swap payments are held. Schedule the handoff from the order page.', metadata: { swap_id: swapForPayment.id, transaction_id: txn.id, demo_payment: true } },
+        { user_id: swapForPayment.user_b, type: 'swap_matched', title: 'Swap escrow held', content: 'Both swap payments are held. Schedule the handoff from the order page.', metadata: { swap_id: swapForPayment.id, transaction_id: txn.id, demo_payment: true } }
       ]);
     }
   }

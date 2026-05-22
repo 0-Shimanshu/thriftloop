@@ -19,7 +19,7 @@ Title:
 ThriftLoop - AI-Powered Thrift Marketplace
 
 Tagline:
-Shop the loop, not the landfill.
+Refresh your wardrobe. Keep fashion in circulation.
 
 One-line description:
 ThriftLoop is a full-stack thrift marketplace where users can buy, sell, swap, rent, virtually try on clothing, and complete handoffs through escrow-style workflows.

@@ -1,6 +1,6 @@
-# Demo Deferred Edge Cases
+# Deferred Production Edge Cases
 
-This project is being prepared for a working academic/demo presentation first. The items below are known production-hardening points that are intentionally lower priority than visible workflow quality, UI polish, and demo reliability.
+This project is being prepared for a working academic presentation first. The items below are known production-hardening points that are intentionally lower priority than visible workflow quality, UI polish, and reliable feature coverage.
 
 ## Payments and Escrow
 
@@ -10,8 +10,8 @@ This project is being prepared for a working academic/demo presentation first. T
 
 ## Logistics
 
-- Shiprocket is intentionally in `dummy` mode for demo safety. It creates realistic AWB/tracking data without scheduling real pickup.
-- Live Shiprocket mode will still need a real pickup location, courier selection rules, package dimension validation, and handling for failed AWB assignment.
+- Shiprocket is wired through the live API path for pickup locations, rates, shipment creation, AWB assignment, and tracking.
+- Production deployment still needs the exact verified Shiprocket pickup location name, courier selection rules, package dimension validation, and handling for failed AWB assignment.
 - Delivery tracking is refreshed on demand in the UI. Production should also consume logistics webhooks if available.
 
 ## Background Jobs
@@ -27,7 +27,7 @@ This project is being prepared for a working academic/demo presentation first. T
 
 ## AI Try-On
 
-- Try-on falls back to a clearly labeled demo result when `TRYON_API_URL` and `TRYON_API_KEY` are not configured.
+- Try-on should keep a single configured provider contract for production and avoid exposing provider/debug labels in the user interface.
 - A production setup should lock to one specific provider contract, validate response image type/size, and add stronger retry and timeout messaging.
 
 ## Security Hardening
@@ -35,4 +35,3 @@ This project is being prepared for a working academic/demo presentation first. T
 - The demo already avoids the obvious proof-photo and saved-photo path ownership issues, but a production review should still audit all service-role storage reads.
 - Rate limiting, fraud scoring, device fingerprinting, bot defenses, and abuse queues are not included.
 - Admin actions should eventually require stronger operational controls such as step-up auth or separate admin identity management.
-

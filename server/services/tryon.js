@@ -37,8 +37,19 @@ export const isRapidApiFormProvider = (url = process.env.TRYON_API_URL) => (
   rapidApiHost(url) === 'virtual-try-on7.p.rapidapi.com'
 );
 
+export const isApi4AiDemoProvider = (url = process.env.TRYON_API_URL) => (
+  rapidApiHost(url) === 'demo.api4ai.cloud' &&
+  String(url).includes('/virtual-try-on/')
+);
+
 export const getTryOnProvider = (env = process.env) => {
-  if (!env.TRYON_API_URL || !env.TRYON_API_KEY) {
+  if (!env.TRYON_API_URL) {
+    return { provider: 'mock', is_mock: true };
+  }
+  if (isApi4AiDemoProvider(env.TRYON_API_URL)) {
+    return { provider: 'api4ai_demo', is_mock: false };
+  }
+  if (!env.TRYON_API_KEY) {
     return { provider: 'mock', is_mock: true };
   }
   if (env.TRYON_API_URL.includes('rapidapi.com')) {
@@ -134,6 +145,19 @@ const callRapidApiFormProvider = async ({ clothingUrl, personBase64, providerInf
   return fetchOutputImage(findOutputImage(response.data), providerInfo);
 };
 
+const callApi4AiDemoProvider = async ({ clothingUrl, personBase64, providerInfo }) => {
+  const form = new FormData();
+  form.append('image', toBuffer(personBase64), { filename: 'person.jpg', contentType: 'image/jpeg' });
+  form.append('url-apparel', clothingUrl);
+
+  const response = await axios.post(process.env.TRYON_API_URL, form, {
+    headers: form.getHeaders(),
+    timeout: providerTimeoutMs()
+  });
+
+  return fetchOutputImage(findOutputImage(response.data), providerInfo);
+};
+
 export const callTryOnApi = async ({ clothingUrl, personBase64 }) => {
   const providerInfo = getTryOnProvider();
 
@@ -144,6 +168,10 @@ export const callTryOnApi = async ({ clothingUrl, personBase64 }) => {
   try {
     if (isRapidApiFormProvider()) {
       return await callRapidApiFormProvider({ clothingUrl, personBase64, providerInfo });
+    }
+
+    if (isApi4AiDemoProvider()) {
+      return await callApi4AiDemoProvider({ clothingUrl, personBase64, providerInfo });
     }
 
     const form = new FormData();

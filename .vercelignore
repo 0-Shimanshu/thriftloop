@@ -20,6 +20,7 @@ coverage
 .start*.err
 .where*.log
 .where*.err
+api4ai-demo-tryon-output.jpg
 data/imports
 doc for reference/*.zip
 supabase/.temp

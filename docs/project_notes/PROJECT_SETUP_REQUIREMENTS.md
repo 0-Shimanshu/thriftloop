@@ -189,14 +189,9 @@ I need:
 
 ## Delivery Setup
 
-Current env uses Shiprocket dummy mode for project demos. This creates realistic AWB/tracking data inside the app without calling Shiprocket or scheduling a pickup.
+Current env uses the Shiprocket API for delivery. Creating a shipment calls Shiprocket for serviceability, adhoc order creation, AWB assignment, and tracking.
 
-Needed for dummy mode:
-
-1. `SHIPROCKET_MODE=dummy`
-2. `SHIPROCKET_PICKUP_LOCATION=ThriftLoop Demo Pickup`
-
-Only needed if switching to live Shiprocket later:
+Needed:
 
 1. `SHIPROCKET_MODE=live`
 2. `SHIPROCKET_EMAIL`
@@ -246,10 +241,10 @@ RAZORPAY_KEY_ID=
 RAZORPAY_KEY_SECRET=
 RAZORPAY_WEBHOOK_SECRET=
 
-SHIPROCKET_MODE=dummy
+SHIPROCKET_MODE=live
 SHIPROCKET_EMAIL=
 SHIPROCKET_PASSWORD=
-SHIPROCKET_PICKUP_LOCATION=ThriftLoop Demo Pickup
+SHIPROCKET_PICKUP_LOCATION=ThriftLoop Pickup Point
 SHIPROCKET_API_BASE_URL=https://apiv2.shiprocket.in/v1/external
 SHIPROCKET_SERVICEABILITY_URL=https://serviceability.shiprocket.in
 SHIPROCKET_COURIER_ID=

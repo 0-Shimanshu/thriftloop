@@ -1,11 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildRapidApiTryOnPayload, callTryOnApi, getTryOnProvider, isRapidApiFormProvider } from '../services/tryon.js';
+import {
+  buildRapidApiTryOnPayload,
+  callTryOnApi,
+  getTryOnProvider,
+  isApi4AiDemoProvider,
+  isRapidApiFormProvider
+} from '../services/tryon.js';
 
 test('try-on provider falls back to explicit mock mode without API config', () => {
   assert.deepEqual(getTryOnProvider({}), { provider: 'mock', is_mock: true });
   assert.deepEqual(getTryOnProvider({ TRYON_API_URL: 'https://example.com/tryon' }), { provider: 'mock', is_mock: true });
   assert.deepEqual(getTryOnProvider({ TRYON_API_KEY: 'secret' }), { provider: 'mock', is_mock: true });
+});
+
+test('API4AI demo try-on provider works without a secret key', () => {
+  const demoUrl = 'https://demo.api4ai.cloud/virtual-try-on/v1/results';
+  assert.equal(isApi4AiDemoProvider(demoUrl), true);
+  assert.equal(isApi4AiDemoProvider('https://api4.ai/virtual-try-on'), false);
+  assert.deepEqual(
+    getTryOnProvider({ TRYON_API_URL: demoUrl }),
+    { provider: 'api4ai_demo', is_mock: false }
+  );
 });
 
 test('try-on provider labels RapidAPI and custom integrations', () => {

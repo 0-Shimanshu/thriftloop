@@ -57,6 +57,7 @@ tmp/
 temp/
 data/imports/
 server/.tryon-test-result*.jpg
+api4ai-demo-tryon-output.jpg
 doc for reference/*.zip
 
 # local setup notes with live dashboard credentials

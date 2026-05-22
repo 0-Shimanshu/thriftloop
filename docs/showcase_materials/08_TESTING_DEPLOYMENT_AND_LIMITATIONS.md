@@ -45,8 +45,8 @@ Database:
 
 ## Demo Limitations
 
-- Shiprocket runs in dummy mode by default.
-- Payment can be demo-confirmed for presentation.
+- Shiprocket runs through configured Shiprocket credentials.
+- Payment runs through Razorpay Checkout and backend signature verification.
 - Seller payout settlement is represented by app state, not a real marketplace payout provider.
 - QR scanning uses demo-friendly manual hash entry.
 - Some rare edge cases are documented separately instead of blocking the demo.

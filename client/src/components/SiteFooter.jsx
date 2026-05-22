@@ -42,7 +42,7 @@ const SiteFooter = () => (
       </section>
     </div>
     <div className="footer-bottom page-width">
-      <span>ThriftLoop demo marketplace</span>
+      <span>ThriftLoop marketplace</span>
       <span>Escrow, rentals, swaps, try-on, chat, and dispute workflows.</span>
     </div>
   </footer>

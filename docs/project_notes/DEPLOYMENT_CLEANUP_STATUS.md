@@ -37,8 +37,8 @@ Result: 120 passing
 
 Frontend build:
 
-```text
-npm run build --workspace client
+```textrun
+npm  build --workspace client
 Result: passed
 ```
 
@@ -55,6 +55,6 @@ Result: passed
 1. Apply Supabase migrations `001` through `010` to the live project.
 2. Configure frontend environment variables.
 3. Configure backend environment variables.
-4. Keep `SHIPROCKET_MODE=dummy` for safe demo deployment unless real shipping is intended.
-5. Use demo payment bypass only for presentation, or configure real Razorpay keys/webhook for live payment testing.
+4. Keep `SHIPROCKET_MODE=live` and provide Shiprocket credentials when real delivery API calls are intended.
+5. Buying uses Razorpay Checkout and backend signature verification.
 6. Run tests and frontend build again after final commit.

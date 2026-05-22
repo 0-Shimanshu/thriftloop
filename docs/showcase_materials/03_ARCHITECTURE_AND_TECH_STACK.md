@@ -38,7 +38,7 @@ External Service Layers
 | Storage | Supabase Storage buckets |
 | Realtime | Supabase Realtime subscriptions |
 | Payments | Razorpay SDK/service layer |
-| Delivery | Shiprocket dummy/live service layer |
+| Delivery | Shiprocket API service layer |
 | Tests | Node.js built-in test runner |
 
 ## Folder Structure

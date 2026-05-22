@@ -146,7 +146,7 @@ const OrderTracking = () => {
       const { data } = await api.get(`/api/delivery/rates/${txn.id}`);
       setShippingQuote(data);
       setSelectedCourierId((current) => current || String(data.couriers?.[0]?.courier_id || ''));
-      toast.success(data.demo ? 'Courier estimates ready' : 'Courier options ready');
+      toast.success('Courier options ready');
     } catch (error) {
       toast.error(error.response?.data?.error?.message || 'Could not load courier options');
     } finally {
@@ -187,6 +187,24 @@ const OrderTracking = () => {
       await payTransaction(txn.id, refresh);
     } catch (error) {
       toast.error(error.response?.data?.error?.message || error.message || 'Could not start payment');
+    } finally {
+      setDeliveryBusy(false);
+    }
+  };
+
+  const cancelOrder = async () => {
+    const unpaid = ['pending', 'payment_created'].includes(txn.status);
+    const message = unpaid
+      ? 'Cancel this unpaid checkout and release the listing?'
+      : 'Cancel this order and refund escrow?';
+    if (!window.confirm(message)) return;
+    setDeliveryBusy(true);
+    try {
+      await api.put(`/api/transactions/${txn.id}/cancel`);
+      toast.success(unpaid ? 'Checkout cancelled' : 'Order cancelled');
+      refresh();
+    } catch (error) {
+      toast.error(error.response?.data?.error?.message || 'Could not cancel order');
     } finally {
       setDeliveryBusy(false);
     }
@@ -329,13 +347,27 @@ const OrderTracking = () => {
   const isSeller = txn.seller_id === user?.id;
   const isBuyer = txn.buyer_id === user?.id;
   const isAdmin = profile?.role === 'admin';
-  const canSubmitReturn = rental && isBuyer && canSubmitRentalReturn(rental);
+  const rentalWithTransaction = rental ? { ...rental, transaction: txn } : null;
+  const canSubmitReturn = rentalWithTransaction && isBuyer && canSubmitRentalReturn(rentalWithTransaction);
   const canProcessRental = canProcessRentalReturn({ rental, isAdmin, isOwner: isSeller });
+  const rentalPanelTitle = rental && (canSubmitReturn || ['returned', 'completed', 'disputed'].includes(rental.status))
+    ? 'Rental return'
+    : 'Rental handoff';
   const deliveryAddress = txn.delivery_address || {};
   const addressReady = hasDeliveryAddress(deliveryAddress);
   const meetupFormError = meetupScheduleError(meetupForm);
-  const rentalStateMessage = rentalReturnStatusMessage(rental);
+  const rentalStateMessage = rentalReturnStatusMessage(rentalWithTransaction);
   const roleLabel = isSeller ? 'Seller side' : isBuyer ? 'Buyer side' : isAdmin ? 'Admin review' : 'Order view';
+  const sellerCanCancelBeforeFulfillment = (
+    isSeller
+    && txn.status === 'escrow_held'
+    && !txn.delivery_awb
+    && (!meetup || ['scheduled', 'active'].includes(meetup.status))
+  );
+  const canCancelOrder = (
+    ['pending', 'payment_created'].includes(txn.status)
+    && (isBuyer || isSeller || isAdmin)
+  ) || (txn.status === 'escrow_held' && (isBuyer || isAdmin || sellerCanCancelBeforeFulfillment));
   const fulfillmentLabel = txn.delivery_type === 'delivery'
     ? txn.delivery_awb
       ? `AWB ${txn.delivery_awb}`
@@ -357,7 +389,7 @@ const OrderTracking = () => {
     if (txn.status === 'escrow_held' && txn.delivery_type === 'delivery' && !addressReady) return isBuyer ? 'Add delivery address' : 'Waiting for buyer address';
     if (txn.status === 'escrow_held' && txn.delivery_type === 'delivery' && addressReady && !txn.delivery_awb) return isSeller ? 'Create shipment' : 'Waiting for shipment';
     if (txn.status === 'in_transit' && isBuyer) return 'Confirm receipt after delivery';
-    if (rental && canSubmitReturn) return 'Upload return proof';
+    if (rentalWithTransaction && canSubmitReturn) return 'Upload return proof';
     if (txn.status === 'return_window_open') return 'Return window open';
     return 'Order is on track';
   })();
@@ -426,8 +458,28 @@ const OrderTracking = () => {
             <strong>Complete secure payment</strong>
             <p>This listing is reserved for your checkout. Pay now to move funds into escrow and notify the seller.</p>
           </div>
-          <button className="primary-button" type="button" disabled={deliveryBusy} onClick={payPendingOrder}>
-            <CreditCard size={16} /> Pay now
+          <div className="action-row">
+            <button className="primary-button" type="button" disabled={deliveryBusy} onClick={payPendingOrder}>
+              <CreditCard size={16} /> Pay now
+            </button>
+            <button className="secondary-button" type="button" disabled={deliveryBusy} onClick={cancelOrder}>
+              <XCircle size={16} /> Cancel checkout
+            </button>
+          </div>
+        </section>
+      )}
+
+      {!isBuyer && canCancelOrder && (
+        <section className="payment-resume-panel muted">
+          <XCircle size={20} />
+          <div>
+            <strong>{['pending', 'payment_created'].includes(txn.status) ? 'Unpaid reservation' : 'Cancel order'}</strong>
+            <p>{['pending', 'payment_created'].includes(txn.status)
+              ? 'No payment has been captured yet. Cancelling releases the listing back to the rack.'
+              : 'This will cancel the order and trigger the refund path.'}</p>
+          </div>
+          <button className="secondary-button" type="button" disabled={deliveryBusy} onClick={cancelOrder}>
+            <XCircle size={16} /> {['pending', 'payment_created'].includes(txn.status) ? 'Cancel reservation' : 'Cancel order'}
           </button>
         </section>
       )}
@@ -523,7 +575,6 @@ const OrderTracking = () => {
             <div className="courier-preview">
               <div className="section-heading inline">
                 <h3>Courier options</h3>
-                {shippingQuote.demo && <span className="badge warn">Estimated rates</span>}
               </div>
               <div className="courier-grid">
                 {(shippingQuote.couriers || []).map((courier) => (
@@ -577,7 +628,7 @@ const OrderTracking = () => {
       {txn.type === 'rental' && rental && (
         <section className="rental-return-panel">
           <div className="section-heading inline">
-            <h2>Rental return</h2>
+            <h2>{rentalPanelTitle}</h2>
             <span className="badge">{rental.status.replaceAll('_', ' ')}</span>
           </div>
           <div className="price-breakdown">
@@ -712,7 +763,12 @@ const OrderTracking = () => {
             </article>
           </div>
           {meetup.grace_timer_start && meetup.status === 'active' && <MeetupTimer startTime={meetup.grace_timer_start} onExpire={refresh} />}
-          {isSeller && !meetup.qr_used && <div className="qr-box"><QRCodeSVG value={meetup.qr_code} size={180} /><small>{meetup.qr_code}</small></div>}
+          {isSeller && !meetup.qr_used && (
+            <div className="qr-box">
+              <QRCodeSVG value={meetup.qr_code} size={180} />
+              <small>{meetup.qr_code}</small>
+            </div>
+          )}
           <div className="handoff-action-row">
             {isBuyer && !meetup.qr_used && <button className="primary-button" onClick={() => setScanner(true)}>Confirm QR</button>}
             {meetup.status === 'active' && <button className="danger-button" onClick={noShow}>File no-show</button>}

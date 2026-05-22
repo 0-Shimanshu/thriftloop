@@ -36,7 +36,7 @@ services:
       - key: DEMO_PAYMENT_BYPASS
         value: "true"
       - key: SHIPROCKET_MODE
-        value: dummy
+        value: live
       - key: SHIPROCKET_API_BASE_URL
         value: https://apiv2.shiprocket.in/v1/external
       - key: SHIPROCKET_SERVICEABILITY_URL
@@ -46,13 +46,13 @@ services:
       - key: SHIPROCKET_PASSWORD
         sync: false
       - key: SHIPROCKET_PICKUP_LOCATION
-        sync: false
+        value: ThriftLoop Pickup Point
       - key: SHIPROCKET_COURIER_ID
         sync: false
       - key: TRYON_API_URL
-        sync: false
+        value: https://demo.api4ai.cloud/virtual-try-on/v1/results
       - key: TRYON_API_KEY
-        sync: false
+        value: ""
       - key: TRYON_API_CLOTHING_FIELD
         value: url-apparel
       - key: TRYON_API_PERSON_FIELD

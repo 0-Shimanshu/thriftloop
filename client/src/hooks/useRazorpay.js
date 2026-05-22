@@ -2,6 +2,13 @@ import toast from 'react-hot-toast';
 import api from '../lib/api';
 
 export const useRazorpay = () => {
+  const demoPaymentPromptEnabled = import.meta.env.VITE_ENABLE_DEMO_PAYMENT === 'true';
+
+  const shouldUseDemoPayment = (label) => (
+    demoPaymentPromptEnabled
+    && window.confirm(`${label}\n\nIs this a demo/test payment?\n\nChoose OK to skip Razorpay and mark escrow as paid. Choose Cancel to open Razorpay Checkout.`)
+  );
+
   const loadScript = () => new Promise((resolve) => {
     if (window.Razorpay) return resolve(true);
     const script = document.createElement('script');
@@ -12,13 +19,14 @@ export const useRazorpay = () => {
   });
 
   const payTransaction = async (transactionId, onSuccess) => {
-    const { data: order } = await api.post('/api/transactions/payment-order', { transaction_id: transactionId });
-    if (order.demo_payment_confirmed) {
-      toast.success('Demo payment captured');
-      onSuccess?.(order.transaction);
+    if (shouldUseDemoPayment('Secure checkout')) {
+      await api.post('/api/transactions/demo-confirm-payment', { transaction_id: transactionId });
+      toast.success('Payment captured for demo');
+      onSuccess?.();
       return;
     }
 
+    const { data: order } = await api.post('/api/transactions/payment-order', { transaction_id: transactionId });
     const loaded = await loadScript();
     if (!loaded) throw new Error('Payment gateway failed to load');
     const checkout = new window.Razorpay({
@@ -44,13 +52,14 @@ export const useRazorpay = () => {
   };
 
   const payRental = async (rentalId, onSuccess) => {
-    const { data: order } = await api.post('/api/rental/payment-order', { rental_id: rentalId });
-    if (order.demo_payment_confirmed) {
-      toast.success('Demo rental payment captured');
-      onSuccess?.(order.transaction);
+    if (shouldUseDemoPayment('Rental checkout')) {
+      await api.post('/api/rental/demo-confirm-payment', { rental_id: rentalId });
+      toast.success('Rental payment captured for demo');
+      onSuccess?.();
       return;
     }
 
+    const { data: order } = await api.post('/api/rental/payment-order', { rental_id: rentalId });
     const loaded = await loadScript();
     if (!loaded) throw new Error('Payment gateway failed to load');
     const checkout = new window.Razorpay({
@@ -76,13 +85,14 @@ export const useRazorpay = () => {
   };
 
   const paySwap = async (swapId, onSuccess) => {
-    const { data: order } = await api.post(`/api/swap/${swapId}/payment-order`);
-    if (order.demo_payment_confirmed) {
-      toast.success('Demo swap payment captured');
-      onSuccess?.(order);
-      return order;
+    if (shouldUseDemoPayment('Swap escrow checkout')) {
+      const { data } = await api.put(`/api/swap/${swapId}/demo-pay-gap`);
+      toast.success(data?.all_paid ? 'Swap escrow held for demo' : 'Swap payment captured for demo');
+      onSuccess?.(data);
+      return data;
     }
 
+    const { data: order } = await api.post(`/api/swap/${swapId}/payment-order`);
     const loaded = await loadScript();
     if (!loaded) throw new Error('Payment gateway failed to load');
     const checkout = new window.Razorpay({

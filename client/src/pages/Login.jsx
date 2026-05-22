@@ -52,7 +52,7 @@ const Login = () => {
       <section className="auth-editorial-panel">
         <div>
           <span className="brand-mark">TL</span>
-          <h1>Shop the loop, not the landfill.</h1>
+          <h1>Refresh your wardrobe. Keep fashion in circulation.</h1>
           <p>Save pieces, try outfits virtually, and move through buy, rent, and swap with protected handoffs.</p>
         </div>
         <div className="auth-preview-stack" aria-hidden="true">

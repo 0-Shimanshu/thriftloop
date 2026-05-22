@@ -103,7 +103,7 @@ const Home = () => {
         <div className="page-shell browse-hero-grid">
           <div className="browse-hero-copy">
             <span className="hero-kicker"><Sparkles size={14} /> Second hand . First choice</span>
-            <h1>Shop the loop. Skip the landfill.</h1>
+            <h1>Refresh your wardrobe. Keep fashion in circulation.</h1>
             <p>Buy, swap, rent, and try on pre-loved fashion with escrow, trust scores, and dispute-safe handoffs.</p>
             <div className="hero-actions browse-hero-actions">
               <button type="button" className="primary-button" onClick={scrollToMarketplace}>Browse pieces</button>

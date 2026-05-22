@@ -85,21 +85,33 @@ RAZORPAY_KEY_SECRET=<razorpay key secret>
 RAZORPAY_WEBHOOK_SECRET=<razorpay webhook secret>
 RAZORPAY_REFUND_SPEED=normal
 DEMO_PAYMENT_BYPASS=true
-SHIPROCKET_MODE=dummy
+SHIPROCKET_MODE=live
 SHIPROCKET_API_BASE_URL=https://apiv2.shiprocket.in/v1/external
 SHIPROCKET_SERVICEABILITY_URL=https://serviceability.shiprocket.in
-SHIPROCKET_EMAIL=<optional if dummy mode>
-SHIPROCKET_PASSWORD=<optional if dummy mode>
-SHIPROCKET_PICKUP_LOCATION=ThriftLoop Demo Pickup
+SHIPROCKET_EMAIL=<your Shiprocket account email>
+SHIPROCKET_PASSWORD=<your Shiprocket API password>
+SHIPROCKET_PICKUP_LOCATION=ThriftLoop Pickup Point
 SHIPROCKET_COURIER_ID=
-TRYON_API_URL=https://virtual-try-on7.p.rapidapi.com/results
-TRYON_API_KEY=<try-on provider key>
+TRYON_API_URL=https://demo.api4ai.cloud/virtual-try-on/v1/results
+TRYON_API_KEY=
 TRYON_API_CLOTHING_FIELD=url-apparel
 TRYON_API_PERSON_FIELD=image
 TRYON_API_TIMEOUT_MS=45000
 ```
 
-For a real payment demo, set `DEMO_PAYMENT_BYPASS=false` and configure Razorpay webhooks. For college/demo testing, keep it `true` so **Pay now** records escrow without opening Razorpay.
+Pay Now normally uses Razorpay Checkout and the backend verifies the Razorpay signature before moving funds into escrow.
+
+This deployment guide is configured for the project-showcase/demo behavior by default. The deployed site keeps the same payment shortcut used locally:
+
+```text
+Render backend:
+DEMO_PAYMENT_BYPASS=true
+
+Vercel frontend:
+VITE_ENABLE_DEMO_PAYMENT=true
+```
+
+With both enabled, clicking Pay Now first asks whether this is a demo/test payment. Choosing OK skips Razorpay and marks escrow as paid through the backend demo-confirm endpoint. Choosing Cancel still attempts real Razorpay Checkout, so keep Razorpay test keys configured if you want that fallback available. For any public production deployment, set both values back to `false`.
 
 After Render deploys, verify:
 
@@ -147,9 +159,12 @@ VITE_API_BASE_URL=https://<render-service>.onrender.com
 VITE_SUPABASE_URL=https://<your-project-ref>.supabase.co
 VITE_SUPABASE_PUBLISHABLE_KEY=<supabase publishable key>
 VITE_SUPABASE_ANON_KEY=<supabase anon key if used>
+VITE_ENABLE_DEMO_PAYMENT=true
 ```
 
 Do **not** put `SUPABASE_SERVICE_ROLE_KEY`, database URLs, Razorpay secret, or Shiprocket password in Vercel. Those are backend-only and belong on Render.
+
+For this showcase/demo deployment, keep `VITE_ENABLE_DEMO_PAYMENT=true` on Vercel and `DEMO_PAYMENT_BYPASS=true` on Render. Disable both only for a real public launch.
 
 ## 5. Connect The Two Deployments
 
@@ -172,7 +187,7 @@ Run this checklist from the deployed Vercel site:
 - Wishlist and message seller work.
 - Create listing uploads three photos.
 - Buy now creates an order.
-- Pay now works with demo bypass or Razorpay.
+- Pay now either opens Razorpay Checkout or, if demo payment is enabled, asks before confirming a demo escrow payment.
 - Seller can see the order in Orders/Seller workspace.
 - Meetup/delivery flow advances status.
 - Dispute modal opens during return window.
@@ -182,7 +197,7 @@ Run this checklist from the deployed Vercel site:
 ## 7. Production Notes
 
 - Render free services can sleep. For a smoother viva/demo, use a paid Starter instance or open `/health` a few minutes before presenting.
-- Keep `SHIPROCKET_MODE=dummy` until you are ready to create real shipments.
-- Keep `DEMO_PAYMENT_BYPASS=true` only for demo mode.
+- Keep `SHIPROCKET_MODE=live` for Shiprocket serviceability, AWB assignment, and tracking.
+- Production buying depends on Razorpay Checkout and backend signature verification. Demo/showcase buying can use the explicit demo-payment confirmation shortcut when both frontend and backend demo flags are enabled.
 - Service role keys and database URLs must stay server-side on Render.
 - Every time you add a custom domain, update Render CORS and Supabase Auth URLs.

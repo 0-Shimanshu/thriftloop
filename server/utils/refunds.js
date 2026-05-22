@@ -1,7 +1,8 @@
 import { issueRefund } from '../services/razorpay.js';
 import { supabase } from '../services/supabase.js';
+import { isDemoPaymentEnabled, isDemoPaymentId } from './demoPayment.js';
 
-const validGatewayStatuses = new Set(['pending', 'processed', 'failed']);
+const validGatewayStatuses = new Set(['mocked', 'pending', 'processed', 'failed']);
 
 export const normalizeRefundAmount = (amount, fallback = 0) => {
   const value = amount === undefined || amount === null ? Number(fallback) : Number(amount);
@@ -19,10 +20,16 @@ export const aggregateRefundStatus = (refunds = []) => {
   const statuses = refunds.map((refund) => refundStatusFromGateway(refund));
   if (statuses.includes('failed')) return 'failed';
   if (statuses.includes('pending')) return 'pending';
+  if (statuses.includes('mocked')) return 'mocked';
   return 'processed';
 };
 
 const refundReceipt = (prefix, id) => `${prefix}_${String(id || 'manual').slice(0, 16)}_${Date.now()}`.slice(0, 40);
+
+const shouldMockRefund = (transaction) => {
+  if (process.env.RAZORPAY_REFUND_MODE === 'mock') return true;
+  return isDemoPaymentEnabled() && isDemoPaymentId(transaction?.razorpay_payment_id);
+};
 
 export const refundTransactionPayment = async ({ transaction, amount, reason, notes = {} }) => {
   const refundAmount = normalizeRefundAmount(amount, transaction?.amount);
@@ -35,6 +42,25 @@ export const refundTransactionPayment = async ({ transaction, amount, reason, no
         refund_metadata: {
           reason,
           skipped: transaction?.razorpay_payment_id ? 'invalid_amount' : 'missing_payment_id'
+        }
+      }
+    };
+  }
+
+  if (shouldMockRefund(transaction)) {
+    const refundId = refundReceipt('tl_mock_refund', transaction.id);
+    return {
+      refund: { id: refundId, status: 'mocked' },
+      update: {
+        razorpay_refund_id: refundId,
+        refunded_amount: refundAmount,
+        refund_status: 'mocked',
+        refund_metadata: {
+          reason,
+          refund_id: refundId,
+          payment_id: transaction.razorpay_payment_id,
+          amount: refundAmount,
+          mocked: true
         }
       }
     };

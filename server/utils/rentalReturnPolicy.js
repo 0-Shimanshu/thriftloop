@@ -1,8 +1,14 @@
 const allowedStatuses = ['returned_ok', 'returned_damaged', 'disputed'];
+const handoffCompleteStatuses = ['return_window_open'];
+
+export const rentalHandoffComplete = (rental) => (
+  handoffCompleteStatuses.includes(rental?.transaction?.status)
+);
 
 export const rentalReturnSubmissionError = (rental) => {
   if (!rental) return 'Rental not found';
   if (rental.status !== 'active') return 'Rental must be active before return photos can be submitted';
+  if (!rentalHandoffComplete(rental)) return 'Item handoff or delivery must be confirmed before return photos can be submitted';
   return '';
 };
 

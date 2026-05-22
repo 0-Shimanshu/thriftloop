@@ -30,7 +30,7 @@ Required Supabase values:
 External integrations:
 
 - Razorpay: `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`
-- Shiprocket: defaults to `SHIPROCKET_MODE=dummy` for safe demos. Set `SHIPROCKET_MODE=live` plus `SHIPROCKET_EMAIL`, `SHIPROCKET_PASSWORD`, and `SHIPROCKET_PICKUP_LOCATION` only when creating real Shiprocket orders/AWBs.
+- Shiprocket: set `SHIPROCKET_MODE=live` plus `SHIPROCKET_EMAIL`, `SHIPROCKET_PASSWORD`, and `SHIPROCKET_PICKUP_LOCATION` for serviceability, order creation, AWB assignment, and tracking.
 - Virtual try-on: `TRYON_API_URL`, `TRYON_API_KEY`, `TRYON_API_CLOTHING_FIELD`, `TRYON_API_PERSON_FIELD`
 
 ## Supabase Setup
@@ -102,6 +102,6 @@ docs/project_notes/DEPLOYMENT_CLEANUP_STATUS.md
 Known deferred items:
 
 - Razorpay orders, signature verification, webhooks, and refunds are wired to the live API when keys are present. Seller payout settlement is still an internal app-state model until Razorpay Route/RazorpayX or another marketplace payout provider is configured.
-- Shiprocket is intentionally in dummy mode by default so demos can show AWB/tracking flow without scheduling real logistics.
+- Shiprocket API wiring is in place for delivery serviceability, order creation, AWB assignment, and tracking. Physical pickup and courier movement still depend on real Shiprocket account setup and operational availability.
 - Camera QR scanning is represented by manual hash entry for demo reliability.
 - Background meetup grace and return-window release jobs run in the API process. For production, move them to a hosted scheduler or Supabase Edge Function cron.

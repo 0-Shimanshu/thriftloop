@@ -4,6 +4,9 @@
   "installCommand": "npm install",
   "buildCommand": "npm run build --workspace client",
   "outputDirectory": "client/dist",
+  "env": {
+    "VITE_ENABLE_DEMO_PAYMENT": "true"
+  },
   "rewrites": [
     {
       "source": "/(.*)",
