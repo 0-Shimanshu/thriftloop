@@ -34,11 +34,11 @@ supabase/migrations/002_completion_fixes.sql
 supabase/migrations/003_delivery_workflow.sql
 supabase/migrations/004_delivery_in_transit.sql
 supabase/migrations/005_razorpay_refund_audit.sql
-supabase/migrations/006_real_tryon_storage.sql
+supabase/migrations/006_user_delivery_address.sql
 supabase/migrations/007_tryon_provider_metadata.sql
-supabase/migrations/008_archive4_real_dataset.sql
-supabase/migrations/009_demo_payment_bypass.sql
-supabase/migrations/010_demo_cleanup_and_guards.sql
+supabase/migrations/008_listing_available_for_constraint.sql
+supabase/migrations/009_tryon_result_write_policy.sql
+supabase/migrations/010_rental_request_approval.sql
 ```
 
 Use either Supabase CLI or the Supabase SQL editor. After migrations, seed the real dataset if it is not already inserted:
@@ -130,6 +130,15 @@ The root `vercel.json` already sets:
 - Build command: `npm run build --workspace client`
 - Output directory: `client/dist`
 - SPA rewrite to `index.html` for React Router deep links
+
+Use this Vercel setup:
+
+- Root Directory: repository root / blank
+- Framework Preset: Vite
+- Build command: `npm run build --workspace client`
+- Output directory: `client/dist`
+
+If Vercel says `Command "npm run build --workspace client" exited with 1`, check the Root Directory first. That command only works when Vercel is building from the repository root. If you choose Root Directory `client` instead, change the Vercel dashboard build command to `npm run build` and output directory to `dist`.
 
 Set these Vercel environment variables:
 
