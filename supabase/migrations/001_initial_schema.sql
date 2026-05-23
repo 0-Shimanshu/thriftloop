@@ -38,6 +38,7 @@ create table if not exists public.listings (
   size text not null check (size in ('XS', 'S', 'M', 'L', 'XL', 'XXL', 'One Size', 'Custom')),
   condition text not null check (condition in ('A', 'B', 'C', 'D')),
   condition_suggestion text check (condition_suggestion in ('A', 'B', 'C', 'D')),
+  gender_target text not null default 'unisex' check (gender_target in ('men', 'women', 'unisex')),
   price numeric not null check (price > 0),
   available_for text[] not null default '{buy}',
   images text[] not null,

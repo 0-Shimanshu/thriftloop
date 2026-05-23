@@ -1,7 +1,7 @@
-import { CalendarDays, EyeOff, MapPin, MessageCircle, Pencil, Repeat2, RotateCcw, Ruler, ShieldCheck, Sparkles, Store, Trash2 } from 'lucide-react';
+import { CalendarDays, EyeOff, MapPin, MessageCircle, Pencil, Repeat2, RotateCcw, Ruler, ShieldCheck, Sparkles, Store, Trash2, UsersRound } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import ConditionBadge from '../components/ConditionBadge';
 import ListingCard from '../components/ListingCard';
 import PageState from '../components/PageState';
@@ -11,7 +11,7 @@ import WishlistButton from '../components/WishlistButton';
 import { useAuth } from '../context/AuthContext';
 import { useRazorpay } from '../hooks/useRazorpay';
 import api from '../lib/api';
-import { avatarFor, formatMoney } from '../utils/constants';
+import { avatarFor, formatMoney, genderTargetLabel, getListingPriceDisplay } from '../utils/constants';
 import { applyImageFallback } from '../utils/imageFallback';
 import { addDaysIso, dateOnlyIso, rentalPriceSummary } from '../utils/rentalDates';
 import { addRecentlyViewedListing, shouldPostListingView } from '../utils/recentlyViewed';
@@ -24,6 +24,8 @@ const modeLabels = {
 
 const ListingDetail = () => {
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
+  const requestedMode = searchParams.get('mode');
   const navigate = useNavigate();
   const { user, loading: authLoading } = useAuth();
   const { payTransaction } = useRazorpay();
@@ -48,7 +50,10 @@ const ListingDetail = () => {
     api.get(`/api/listings/${id}`).then(({ data }) => {
       setListing(data);
       setLoadError('');
-      const firstMode = ['buy', 'rental', 'swap'].find((mode) => data.available_for?.includes(mode)) || 'buy';
+      const urlMode = ['buy', 'rental', 'swap'].includes(requestedMode) ? requestedMode : null;
+      const firstMode = urlMode && data.available_for?.includes(urlMode)
+        ? urlMode
+        : ['buy', 'rental', 'swap'].find((mode) => data.available_for?.includes(mode)) || 'buy';
       setActiveMode((current) => data.available_for?.includes(current) ? current : firstMode);
       addRecentlyViewedListing(data.id);
       api.get(`/api/storefront/${data.seller_id}`)
@@ -75,7 +80,7 @@ const ListingDetail = () => {
 
   useEffect(() => {
     fetchListing();
-  }, [id]);
+  }, [id, requestedMode]);
 
   useEffect(() => {
     if (!listing?.id) return;
@@ -216,6 +221,7 @@ const ListingDetail = () => {
   const seller = listing.seller || {};
   const enabledModes = ['buy', 'rental', 'swap'].filter((mode) => listing.available_for?.includes(mode));
   const isOwner = !authLoading && listing.seller_id === user?.id;
+  const priceDisplay = getListingPriceDisplay(listing, activeMode);
 
   return (
     <main className="listing-detail-page detail-page page-shell">
@@ -264,12 +270,21 @@ const ListingDetail = () => {
           </div>
           <h1>{listing.title}</h1>
           <div className="detail-price-line">
-            <strong>{formatMoney(listing.flash_sale_price || listing.price)}</strong>
+            <div>
+              <span className="detail-price-label">{priceDisplay.label}</span>
+              <strong>
+                {priceDisplay.primary}
+                {priceDisplay.suffix && <span className="price-suffix">{priceDisplay.suffix}</span>}
+              </strong>
+              {priceDisplay.oldPrice && <span className="old-price">{priceDisplay.oldPrice}</span>}
+              {priceDisplay.secondary && <small className="detail-price-note">{priceDisplay.secondary}</small>}
+            </div>
             <ConditionBadge condition={listing.condition} compact />
           </div>
 
           <div className="item-meta-grid">
             <span><Store size={16} /> {listing.category}</span>
+            <span><UsersRound size={16} /> {genderTargetLabel(listing.gender_target)}</span>
             <span><Ruler size={16} /> Size {listing.size}</span>
             <span><ShieldCheck size={16} /> Grade {listing.condition}</span>
             <span><MapPin size={16} /> {listing.locality || seller.locality || 'Local seller'}</span>

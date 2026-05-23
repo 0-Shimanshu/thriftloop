@@ -5,6 +5,7 @@ const manualDiscoveryKeys = [
   'condition',
   'locality',
   'available_for',
+  'gender_target',
   'min_price',
   'max_price'
 ];

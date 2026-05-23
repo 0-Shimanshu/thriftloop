@@ -19,6 +19,7 @@ const baseFilters = {
   max_price: '',
   locality: '',
   available_for: '',
+  gender_target: '',
   sort: 'created_at',
   page: 1
 };
@@ -210,7 +211,9 @@ const Home = () => {
         ) : (
           <>
             <div className="listing-grid browse-listing-grid">
-              {listings.map((listing) => <ListingCard key={listing.id} listing={listing} />)}
+              {listings.map((listing) => (
+                <ListingCard key={listing.id} listing={listing} preferredMode={filters.available_for || null} />
+              ))}
             </div>
             {meta.page < meta.total_pages && (
               <div className="load-more-row">

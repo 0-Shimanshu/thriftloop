@@ -1,5 +1,5 @@
 import { Filter, Search, X } from 'lucide-react';
-import { CATEGORIES, CONDITIONS, SIZES } from '../utils/constants';
+import { CATEGORIES, CONDITIONS, GENDER_TARGETS, genderTargetLabel, SIZES } from '../utils/constants';
 
 const SearchFilters = ({ filters, onChange, compact = false }) => {
   const update = (key, value) => onChange({ ...filters, [key]: value, page: 1 });
@@ -12,6 +12,7 @@ const SearchFilters = ({ filters, onChange, compact = false }) => {
     max_price: '',
     locality: '',
     available_for: '',
+    gender_target: '',
     sort: 'created_at',
     page: 1
   });
@@ -62,6 +63,10 @@ const SearchFilters = ({ filters, onChange, compact = false }) => {
           <option value="">Any condition</option>
           {CONDITIONS.map((item) => <option key={item} value={item}>Grade {item}</option>)}
         </select>
+        <select value={filters.gender_target || ''} onChange={(event) => update('gender_target', event.target.value)}>
+          <option value="">Men, women, unisex</option>
+          {GENDER_TARGETS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+        </select>
         {!compact && (
           <select value={filters.available_for || ''} onChange={(event) => update('available_for', event.target.value)}>
             <option value="">Buy, swap, rent</option>
@@ -84,7 +89,7 @@ const SearchFilters = ({ filters, onChange, compact = false }) => {
         <div className="chip-row">
           {active.map(([key, value]) => (
             <button key={key} type="button" className="chip" onClick={() => update(key, '')}>
-              {key.replace('_', ' ')}: {value} <X size={13} />
+              {key.replace('_', ' ')}: {key === 'gender_target' ? genderTargetLabel(value) : value} <X size={13} />
             </button>
           ))}
         </div>

@@ -38,3 +38,14 @@ export const validateAvailableFor = (availableFor) => {
 export const requiresRentalPricing = (availableFor) => normalizeAvailableFor(availableFor).includes('rental');
 
 export const hasValidRentalPricing = ({ pricePerDay, deposit }) => Number(pricePerDay) > 0 && Number(deposit) > 0;
+
+export const requiresListingPrice = (availableFor) => (
+  normalizeAvailableFor(availableFor).some((mode) => mode === 'buy' || mode === 'swap')
+);
+
+export const rentOnlyFallbackPrice = ({ pricePerDay, deposit }) => {
+  const values = [pricePerDay, deposit]
+    .map((value) => Number(value))
+    .filter((value) => Number.isFinite(value) && value > 0);
+  return values.length ? Math.max(...values) : null;
+};

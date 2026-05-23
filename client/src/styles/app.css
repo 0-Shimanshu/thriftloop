@@ -27270,21 +27270,26 @@ body .admin-page .admin-recent-panel {
 body .admin-page .admin-recent-panel .admin-transaction-scroll {
   display: grid !important;
   align-content: start !important;
-  height: min(42vh, 440px) !important;
-  min-height: 260px !important;
-  max-height: 440px !important;
+  height: min(44vh, 480px) !important;
+  min-height: 300px !important;
+  max-height: 480px !important;
   overflow-x: hidden !important;
   overflow-y: auto !important;
-  padding: 8px 10px 10px 0 !important;
+  padding: 10px 12px 12px 0 !important;
   border-top: 1px solid rgba(31, 25, 20, .12) !important;
   background:
     linear-gradient(180deg, rgba(255, 250, 240, .46), rgba(255, 250, 240, .12)) !important;
 }
 
 body .admin-page .admin-recent-panel .admin-transaction-row {
-  grid-template-columns: minmax(260px, 1fr) 116px minmax(150px, auto) !important;
-  min-height: 64px !important;
-  padding: 10px 0 !important;
+  display: grid !important;
+  grid-template-columns: minmax(360px, 1fr) 120px 176px !important;
+  gap: 18px !important;
+  align-items: center !important;
+  min-height: 76px !important;
+  padding: 12px 0 !important;
+  border-bottom: 1px solid rgba(31, 25, 20, .12) !important;
+  background: transparent !important;
 }
 
 body .admin-page .admin-recent-panel .admin-transaction-main span {
@@ -27297,34 +27302,52 @@ body .admin-page .admin-recent-panel .admin-transaction-main small {
 
 body .admin-page .admin-recent-panel .admin-transaction-amount {
   white-space: nowrap !important;
+  justify-self: end !important;
+}
+
+body .admin-page .admin-recent-panel .admin-transaction-row .secondary-button {
+  justify-self: end !important;
+  width: max-content !important;
+  min-width: 154px !important;
 }
 
 body .admin-page .admin-dispute-scroll {
   position: relative !important;
   z-index: 2 !important;
   isolation: isolate !important;
-  height: min(74vh, 820px) !important;
-  min-height: 560px !important;
-  max-height: 820px !important;
+  display: grid !important;
+  gap: 20px !important;
+  height: calc(100vh - 176px) !important;
+  min-height: 620px !important;
+  max-height: 780px !important;
   overflow-x: hidden !important;
   overflow-y: auto !important;
-  padding: 18px 12px 36px 0 !important;
+  overscroll-behavior: contain !important;
+  padding: 18px 12px 28px 0 !important;
   background: transparent !important;
+  scroll-padding-top: 18px !important;
+  scroll-snap-type: y mandatory !important;
 }
 
 body .admin-page .admin-dispute-scroll .dispute-review-card {
+  scroll-snap-align: start !important;
   min-width: 0 !important;
-  overflow: hidden !important;
-  padding: clamp(18px, 2vw, 26px) !important;
+  min-height: calc(100vh - 220px) !important;
+  max-height: none !important;
+  overflow: visible !important;
+  padding: clamp(18px, 2vw, 24px) !important;
+  display: grid !important;
+  align-content: start !important;
+  gap: 14px !important;
 }
 
 body .admin-page .admin-dispute-scroll .dispute-review-grid {
-  grid-template-columns: repeat(3, minmax(220px, 1fr)) !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
   gap: 14px !important;
 }
 
 body .admin-page .admin-dispute-scroll .evidence-column {
-  min-height: 300px !important;
+  min-height: 250px !important;
   padding: 16px !important;
   border-radius: 18px !important;
   background: rgba(255, 250, 240, .68) !important;
@@ -27339,13 +27362,13 @@ body .admin-page .admin-dispute-scroll .evidence-column h3 {
 
 body .admin-page .admin-dispute-scroll .evidence-grid.large {
   display: grid !important;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)) !important;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)) !important;
   gap: 12px !important;
 }
 
 body .admin-page .admin-dispute-scroll .evidence-grid.large img {
   width: 100% !important;
-  height: clamp(220px, 28vh, 340px) !important;
+  height: clamp(170px, 22vh, 250px) !important;
   aspect-ratio: auto !important;
   border: 1px solid rgba(31, 25, 20, .12) !important;
   border-radius: 16px !important;
@@ -27355,7 +27378,7 @@ body .admin-page .admin-dispute-scroll .evidence-grid.large img {
 }
 
 body .admin-page .admin-dispute-scroll .evidence-column .muted {
-  min-height: 220px !important;
+  min-height: 178px !important;
   display: grid !important;
   place-items: center !important;
   border: 1px dashed rgba(31, 25, 20, .18) !important;
@@ -27370,6 +27393,202 @@ body .admin-page .admin-dispute-scroll .evidence-column .muted {
   }
 
   body .admin-page .admin-dispute-scroll .evidence-grid.large img {
-    height: clamp(220px, 34vh, 360px) !important;
+    height: clamp(180px, 30vh, 300px) !important;
+  }
+}
+
+@media (max-width: 900px) {
+  body .admin-page .admin-recent-panel .admin-transaction-row {
+    grid-template-columns: minmax(0, 1fr) auto !important;
+  }
+
+  body .admin-page .admin-recent-panel .admin-transaction-row .secondary-button {
+    grid-column: 1 / -1 !important;
+    justify-self: start !important;
+  }
+}
+
+/* 100% browser zoom fit pass: keep desktop layouts centered without horizontal drift. */
+@media (min-width: 1000px) and (max-width: 1500px) {
+  body .page-shell,
+  body .home-page .browse-controls-shell,
+  body .home-page .browse-market,
+  body .studio-page .page-shell.studio-layout,
+  body .studio-page .page-shell.studio-flow-strip,
+  body .studio-page .page-shell.studio-recommendation,
+  body .saved-page > .page-shell,
+  body .swap-page > .page-shell,
+  body .create-listing-page .page-shell,
+  body .offers-page .page-shell,
+  body .vault-page .page-shell,
+  body .seller-dashboard-page .page-shell,
+  body .storefront-page.page-shell,
+  body .profile-page.profile-layout,
+  body .admin-page.admin-shell,
+  body .seller-workspace-v2 .seller-v2-shell {
+    width: min(calc(100vw - 48px), 1180px) !important;
+    max-width: 1180px !important;
+    margin-inline: auto !important;
+  }
+
+  body .home-page .browse-hero-grid {
+    width: min(calc(100vw - 48px), 1180px) !important;
+    max-width: 1180px !important;
+    margin-inline: auto !important;
+    grid-template-columns: minmax(0, 1fr) minmax(340px, .74fr) !important;
+    gap: clamp(28px, 4vw, 54px) !important;
+  }
+
+  body .home-page .compact-filter-panel .filter-grid {
+    grid-template-columns:
+      minmax(190px, 1fr)
+      minmax(142px, .72fr)
+      minmax(160px, .76fr)
+      minmax(112px, .56fr)
+      minmax(112px, .56fr)
+      max-content !important;
+    gap: 10px !important;
+  }
+
+  body .browse-listing-grid,
+  body .listing-grid.browse-listing-grid,
+  body .home-page .browse-listing-grid,
+  body .saved-page .browse-listing-grid,
+  body .storefront-page .browse-listing-grid,
+  body .swap-page .browse-listing-grid {
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)) !important;
+    gap: 18px !important;
+  }
+
+  body .listing-detail-page.detail-page.page-shell {
+    width: min(calc(100vw - 48px), 1180px) !important;
+    max-width: 1180px !important;
+    margin-inline: auto !important;
+  }
+
+  body .listing-detail-page .listing-detail-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(330px, 390px) !important;
+    gap: 24px !important;
+  }
+
+  body .listing-detail-page .listing-lower-content {
+    max-width: 100% !important;
+  }
+
+  body .listing-detail-page .mini-listing-row,
+  body .listing-detail-page .listing-discovery-grid {
+    grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)) !important;
+    gap: 16px !important;
+  }
+
+  body .seller-workspace-v2 .seller-v2-kpis,
+  body .seller-workspace-v2 .seller-v2-insights,
+  body .seller-dashboard-page .seller-insight-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, .82fr) !important;
+  }
+}
+
+@media (min-width: 1000px) and (max-width: 1240px) {
+  body .home-page .browse-hero-grid,
+  body .listing-detail-page .listing-detail-grid,
+  body .studio-page .page-shell.studio-layout,
+  body .seller-workspace-v2 .seller-v2-kpis,
+  body .seller-workspace-v2 .seller-v2-insights,
+  body .seller-dashboard-page .seller-insight-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  body .home-page .browse-hero-art,
+  body .listing-detail-page .listing-action-panel {
+    max-width: 760px !important;
+    width: 100% !important;
+  }
+
+  body .home-page .compact-filter-panel .filter-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  }
+}
+
+/* Buy/rent value separation: rent-only listings should read like rentals, not sale cards. */
+.single-field-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.price-suffix {
+  margin-left: 4px;
+  font-size: .58em;
+  font-weight: 800;
+  color: #6b6258;
+}
+
+.listing-price-note,
+.detail-price-note,
+.detail-price-label {
+  display: block;
+  margin-top: 4px;
+  color: #6b6258;
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 850;
+  letter-spacing: 0;
+  line-height: 1.25;
+}
+
+.detail-price-label {
+  margin: 0 0 4px;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+}
+
+.detail-price-note {
+  font-size: 13px;
+}
+
+/* Audience filter: keep the expanded browse controls aligned after adding Men/Women/Unisex. */
+.home-page .compact-filter-panel .filter-grid {
+  grid-template-columns:
+    minmax(250px, 1.35fr)
+    minmax(150px, .82fr)
+    minmax(126px, .7fr)
+    minmax(154px, .82fr)
+    minmax(154px, .82fr) !important;
+}
+
+.home-page .compact-filter-panel select,
+.home-page .compact-filter-panel input,
+.home-page .compact-filter-panel .secondary-button {
+  min-width: 0 !important;
+}
+
+.listing-card .listing-audience-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: max-content;
+  max-width: 100%;
+  margin-top: 8px;
+  padding: 5px 9px;
+  border: 1px solid rgba(47, 111, 94, .2);
+  border-radius: 999px;
+  background: rgba(222, 239, 229, .82);
+  color: #2f6f5e;
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.listing-card .listing-audience-line svg {
+  flex: 0 0 auto;
+}
+
+.listing-card .listing-title + .listing-audience-line + .listing-proof-meta {
+  margin-top: 8px;
+}
+
+@media (min-width: 1000px) and (max-width: 1240px) {
+  body .home-page .compact-filter-panel .filter-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
   }
 }

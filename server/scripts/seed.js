@@ -16,6 +16,7 @@ const sizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'One Size'];
 const conditions = ['A', 'B', 'C', 'D'];
 const localities = ['Indore', 'Mumbai', 'Delhi', 'Pune', 'Bangalore', 'Hyderabad', 'Jaipur', 'Ahmedabad'];
 const modes = [['buy'], ['buy', 'swap'], ['buy', 'rental'], ['buy', 'swap', 'rental'], ['swap']];
+const fallbackGenderTargets = ['women', 'men', 'unisex'];
 const imageBank = [
   'https://images.unsplash.com/photo-1523381210434-271e8be1f52b?w=900&auto=format&fit=crop',
   'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?w=900&auto=format&fit=crop',
@@ -46,6 +47,12 @@ const titleMap = {
 const rand = (items) => items[Math.floor(Math.random() * items.length)];
 const randInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
 const sampleImages = (offset = 0) => [0, 1, 2].map((item) => imageBank[(offset + item) % imageBank.length]);
+const inferGenderTarget = ({ title = '', category = '', index = 0 }) => {
+  const text = `${title} ${category}`.toLowerCase();
+  if (/(dress|skirt|kurti|heel|sandal|necklace)/.test(text)) return 'women';
+  if (/(trouser|jogger|loafer|blazer|cargo)/.test(text)) return 'men';
+  return fallbackGenderTargets[index % fallbackGenderTargets.length];
+};
 
 const existingAuthUsers = async () => {
   const { data, error } = await supabase.auth.admin.listUsers({ page: 1, perPage: 1000 });
@@ -108,14 +115,16 @@ const seedListings = async (users) => {
     const category = categories[index % categories.length];
     const availableFor = modes[index % modes.length];
     const price = randInt(250, 4800);
+    const title = rand(titleMap[category]);
     return {
       seller_id: sellers[index % sellers.length].id,
-      title: rand(titleMap[category]),
+      title,
       description: `Clean ${category} piece with documented front, back, and detail photos. Condition grade ${conditions[index % conditions.length]}.`,
       category,
       size: sizes[index % sizes.length],
       condition: conditions[index % conditions.length],
       condition_suggestion: conditions[index % conditions.length],
+      gender_target: inferGenderTarget({ title, category, index }),
       price,
       available_for: availableFor,
       images: sampleImages(index),

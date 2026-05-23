@@ -13,6 +13,8 @@ import {
 import { canViewListingDetail } from '../utils/listingVisibility.js';
 import {
   hasValidRentalPricing,
+  rentOnlyFallbackPrice,
+  requiresListingPrice,
   requiresRentalPricing,
   validateAvailableFor
 } from '../utils/listingAvailability.js';
@@ -29,6 +31,43 @@ const parseNumber = (value) => {
 const escapeSearchTerm = (value = '') => String(value)
   .replace(/[,%]/g, ' ')
   .trim();
+
+const genderTargets = new Set(['men', 'women', 'unisex']);
+
+const parseGenderTarget = (value, fallback = 'unisex') => {
+  const normalized = String(value || fallback).trim().toLowerCase();
+  return genderTargets.has(normalized) ? normalized : null;
+};
+
+const inferListingGenderTarget = (listing = {}) => {
+  const storedTarget = parseGenderTarget(listing.gender_target, '');
+  if (storedTarget) return storedTarget;
+
+  const text = [
+    listing.title,
+    listing.description,
+    listing.category,
+    ...(Array.isArray(listing.tags) ? listing.tags : [])
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+
+  if (/\b(dress|dresses|skirt|saree|kurti|dupatta|lehenga|blouse|heel|heels|sandal|sandals|necklace|jewellery|jewelry|women|woman|female|ladies)\b/.test(text)) {
+    return 'women';
+  }
+  if (/\b(men|mens|male|trouser|trousers|loafers|blazer|cargo|joggers)\b/.test(text)) {
+    return 'men';
+  }
+  return 'unisex';
+};
+
+const matchesGenderTarget = (listing, target) => {
+  const inferredTarget = inferListingGenderTarget(listing);
+  return target === 'unisex'
+    ? inferredTarget === 'unisex'
+    : inferredTarget === target || inferredTarget === 'unisex';
+};
 
 router.get('/trending', asyncHandler(async (req, res) => {
   const limit = Math.min(parseInt(req.query.limit || '12', 10), 30);
@@ -63,18 +102,20 @@ router.get('/', asyncHandler(async (req, res) => {
     condition,
     locality,
     available_for,
+    gender_target,
     sort = 'created_at',
     order = 'desc'
   } = req.query;
   const page = Math.max(parseInt(req.query.page || '1', 10), 1);
   const limit = Math.min(Math.max(parseInt(req.query.limit || '20', 10), 1), 60);
   const offset = (page - 1) * limit;
+  const parsedGenderTarget = gender_target ? parseGenderTarget(gender_target, '') : null;
+  if (gender_target && !parsedGenderTarget) return fail(res, 400, 'Invalid gender filter');
 
   let query = supabase
     .from('listings')
     .select('*, seller:users!seller_id(id, name, avatar_url, locality, trust_score, verified)', { count: 'exact' })
-    .eq('status', 'active')
-    .range(offset, offset + limit - 1);
+    .eq('status', 'active');
 
   const searchTerm = escapeSearchTerm(q);
   if (searchTerm) query = query.or(`title.ilike.%${searchTerm}%,description.ilike.%${searchTerm}%,locality.ilike.%${searchTerm}%`);
@@ -91,15 +132,26 @@ router.get('/', asyncHandler(async (req, res) => {
 
   const allowedSort = ['created_at', 'price', 'views', 'saves'];
   query = query.order(allowedSort.includes(sort) ? sort : 'created_at', { ascending: order === 'asc' });
+  query = parsedGenderTarget
+    ? query.limit(Math.min(Math.max(offset + limit * 8, 180), 700))
+    : query.range(offset, offset + limit - 1);
 
   const { data, error, count } = await query;
   if (error) return fail(res, 400, 'Could not load listings');
 
+  let listings = data || [];
+  let total = count || 0;
+  if (parsedGenderTarget) {
+    const filteredListings = listings.filter((listing) => matchesGenderTarget(listing, parsedGenderTarget));
+    total = filteredListings.length;
+    listings = filteredListings.slice(offset, offset + limit);
+  }
+
   ok(res, {
-    listings: data || [],
-    total: count || 0,
+    listings,
+    total,
     page,
-    total_pages: Math.ceil((count || 0) / limit)
+    total_pages: Math.ceil(total / limit)
   });
 }));
 
@@ -153,6 +205,7 @@ router.post('/', authGuard, asyncHandler(async (req, res) => {
     category,
     size,
     condition,
+    gender_target = 'unisex',
     price,
     available_for = ['buy'],
     images,
@@ -163,14 +216,21 @@ router.post('/', authGuard, asyncHandler(async (req, res) => {
     rental_deposit
   } = req.body;
 
-  if (!title || !category || !size || !condition || !price) {
-    return fail(res, 400, 'Title, category, size, condition, and price are required');
+  if (!title || !category || !size || !condition) {
+    return fail(res, 400, 'Title, category, size, and condition are required');
   }
   if (!Array.isArray(images) || images.length < 3) {
     return fail(res, 400, 'At least 3 listing photos are required');
   }
   const availability = validateAvailableFor(available_for);
   if (!availability.ok) return fail(res, 400, availability.message);
+  const listingGenderTarget = parseGenderTarget(gender_target);
+  if (!listingGenderTarget) return fail(res, 400, 'Gender target must be men, women, or unisex');
+
+  const needsListingPrice = requiresListingPrice(availability.modes);
+  if (needsListingPrice && !(Number(price) > 0)) {
+    return fail(res, 400, 'Buy price or swap value is required');
+  }
 
   if (requiresRentalPricing(availability.modes) && !hasValidRentalPricing({
     pricePerDay: rental_price_per_day,
@@ -178,6 +238,10 @@ router.post('/', authGuard, asyncHandler(async (req, res) => {
   })) {
     return fail(res, 400, 'Rental price and deposit are required for rental listings');
   }
+  const storedPrice = needsListingPrice
+    ? Number(price)
+    : rentOnlyFallbackPrice({ pricePerDay: rental_price_per_day, deposit: rental_deposit });
+  if (!(storedPrice > 0)) return fail(res, 400, 'Rental price and deposit are required for rent-only listings');
 
   const { data, error } = await supabase
     .from('listings')
@@ -188,8 +252,9 @@ router.post('/', authGuard, asyncHandler(async (req, res) => {
       category,
       size,
       condition,
+      gender_target: listingGenderTarget,
       condition_suggestion: buildConditionSuggestion({ condition, title, description, tags })?.condition_suggestion || condition,
-      price: Number(price),
+      price: storedPrice,
       available_for: availability.modes,
       images,
       image_paths,
@@ -210,7 +275,7 @@ router.put('/:id', authGuard, asyncHandler(async (req, res) => {
   if (listing.seller_id !== req.user.id) return fail(res, 403, 'Only the seller can edit this listing');
   if (['sold', 'reserved', 'rented'].includes(listing.status)) return fail(res, 400, 'Cannot edit a locked listing');
 
-  const allowed = ['title', 'description', 'category', 'size', 'condition', 'price', 'available_for', 'images', 'image_paths', 'tags', 'locality', 'rental_price_per_day', 'rental_deposit'];
+  const allowed = ['title', 'description', 'category', 'size', 'condition', 'gender_target', 'price', 'available_for', 'images', 'image_paths', 'tags', 'locality', 'rental_price_per_day', 'rental_deposit'];
   const updates = {};
   for (const key of allowed) {
     if (req.body[key] !== undefined) updates[key] = req.body[key];
@@ -221,6 +286,11 @@ router.put('/:id', authGuard, asyncHandler(async (req, res) => {
   const availability = validateAvailableFor(nextAvailableFor);
   if (!availability.ok) return fail(res, 400, availability.message);
   if (updates.available_for !== undefined) updates.available_for = availability.modes;
+  if (updates.gender_target !== undefined) {
+    const parsedGenderTarget = parseGenderTarget(updates.gender_target);
+    if (!parsedGenderTarget) return fail(res, 400, 'Gender target must be men, women, or unisex');
+    updates.gender_target = parsedGenderTarget;
+  }
 
   const nextRentalPrice = updates.rental_price_per_day !== undefined ? updates.rental_price_per_day : listing.rental_price_per_day;
   const nextRentalDeposit = updates.rental_deposit !== undefined ? updates.rental_deposit : listing.rental_deposit;
@@ -230,13 +300,27 @@ router.put('/:id', authGuard, asyncHandler(async (req, res) => {
   })) {
     return fail(res, 400, 'Rental price and deposit are required for rental listings');
   }
-  if (updates.price !== undefined) updates.price = Number(updates.price);
+  const needsListingPrice = requiresListingPrice(availability.modes);
+  const nextPrice = updates.price !== undefined ? updates.price : listing.price;
+  if (needsListingPrice && !(Number(nextPrice) > 0)) {
+    return fail(res, 400, 'Buy price or swap value is required');
+  }
+
   if (requiresRentalPricing(availability.modes)) {
     if (updates.rental_price_per_day !== undefined) updates.rental_price_per_day = Number(updates.rental_price_per_day);
     if (updates.rental_deposit !== undefined) updates.rental_deposit = Number(updates.rental_deposit);
   } else {
     updates.rental_price_per_day = null;
     updates.rental_deposit = null;
+  }
+  if (needsListingPrice) {
+    if (updates.price !== undefined) updates.price = Number(updates.price);
+  } else {
+    updates.price = rentOnlyFallbackPrice({
+      pricePerDay: nextRentalPrice,
+      deposit: nextRentalDeposit
+    });
+    if (!(updates.price > 0)) return fail(res, 400, 'Rental price and deposit are required for rent-only listings');
   }
 
   if (['title', 'description', 'condition', 'tags'].some((key) => updates[key] !== undefined)) {
@@ -247,7 +331,7 @@ router.put('/:id', authGuard, asyncHandler(async (req, res) => {
   const { data, error } = await supabase.from('listings').update(updates).eq('id', req.params.id).select().single();
   if (error) return fail(res, 400, 'Could not update listing');
 
-  if (updates.price !== undefined && isPriceDrop(listing.price, updates.price)) {
+  if (updates.price !== undefined && needsListingPrice && isPriceDrop(listing.price, updates.price)) {
     const { data: saves } = await supabase
       .from('wishlists')
       .select('user_id')

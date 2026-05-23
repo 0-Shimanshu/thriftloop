@@ -1,9 +1,9 @@
-import { Repeat2, Shirt, ShoppingBag, Truck } from 'lucide-react';
+import { Repeat2, Shirt, ShoppingBag, Truck, UsersRound } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import ConditionBadge from './ConditionBadge';
 import TrustScore from './TrustScore';
 import WishlistButton from './WishlistButton';
-import { formatMoney } from '../utils/constants';
+import { genderTargetLabel, getListingPriceDisplay } from '../utils/constants';
 import { applyImageFallback } from '../utils/imageFallback';
 
 const modeMeta = {
@@ -12,16 +12,18 @@ const modeMeta = {
   swap: [Repeat2, 'Swap']
 };
 
-const ListingCard = ({ listing, onWishlistChange }) => {
+const ListingCard = ({ listing, onWishlistChange, preferredMode = null }) => {
   const seller = listing.seller || listing.users || {};
   const modes = (listing.available_for || ['buy']).filter((mode) => modeMeta[mode]);
-  const hasFlashPrice = listing.flash_sale_price && Number(listing.flash_sale_price) < Number(listing.price);
+  const cardMode = preferredMode && modes.includes(preferredMode) ? preferredMode : null;
+  const listingHref = `/listing/${listing.id}${cardMode ? `?mode=${cardMode}` : ''}`;
+  const priceDisplay = getListingPriceDisplay(listing, cardMode);
   const locality = listing.locality || seller.locality || 'Nearby';
 
   return (
     <article className="listing-card">
       <div className="listing-media-wrap">
-        <Link to={`/listing/${listing.id}`} className="listing-media">
+        <Link to={listingHref} className="listing-media">
           <img src={listing.images?.[0] || undefined} alt={listing.title} loading="lazy" onError={(event) => applyImageFallback(event, listing.title)} />
           <div className="listing-modes">
             {modes.map((mode) => {
@@ -44,12 +46,17 @@ const ListingCard = ({ listing, onWishlistChange }) => {
       <div className="listing-body">
         <div className="listing-price-row">
           <div>
-            <strong>{formatMoney(listing.flash_sale_price || listing.price)}</strong>
-            {hasFlashPrice && <span className="old-price">{formatMoney(listing.price)}</span>}
+            <strong>
+              {priceDisplay.primary}
+              {priceDisplay.suffix && <span className="price-suffix">{priceDisplay.suffix}</span>}
+            </strong>
+            {priceDisplay.oldPrice && <span className="old-price">{priceDisplay.oldPrice}</span>}
+            {priceDisplay.secondary && <span className="listing-price-note">{priceDisplay.secondary}</span>}
           </div>
           <ConditionBadge condition={listing.condition} suggestion={listing.condition_suggestion} compact />
         </div>
-        <Link to={`/listing/${listing.id}`} className="listing-title">{listing.title}</Link>
+        <Link to={listingHref} className="listing-title">{listing.title}</Link>
+        <span className="listing-audience-line"><UsersRound size={13} /> {genderTargetLabel(listing.gender_target)}</span>
         <div className="listing-meta listing-proof-meta">
           <span><Shirt size={13} /> {listing.size}</span>
           <span>{locality}</span>

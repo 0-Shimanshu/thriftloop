@@ -4,7 +4,7 @@ import toast from 'react-hot-toast';
 import { useNavigate, useParams } from 'react-router-dom';
 import PhotoGuidelines from '../components/PhotoGuidelines';
 import api from '../lib/api';
-import { CATEGORIES, CONDITIONS, formatMoney, LOCALITIES, prepareListingImageUpload, SIZES } from '../utils/constants';
+import { CATEGORIES, CONDITIONS, formatMoney, GENDER_TARGETS, genderTargetLabel, LOCALITIES, prepareListingImageUpload, SIZES } from '../utils/constants';
 import { applyImageFallback } from '../utils/imageFallback';
 import { listingModeError } from '../utils/listingAvailability';
 
@@ -42,6 +42,7 @@ const CreateListing = () => {
     category: 'tops',
     size: 'M',
     condition: 'B',
+    gender_target: 'unisex',
     price: '',
     locality: LOCALITIES[0],
     available_for: ['buy'],
@@ -55,13 +56,25 @@ const CreateListing = () => {
   const [listingStatus, setListingStatus] = useState('');
   const [priceSuggestion, setPriceSuggestion] = useState(null);
   const modeError = listingModeError(form.available_for);
-  const detailsReady = Boolean(form.title.trim() && form.description.trim() && form.price);
+  const needsListingValue = form.available_for.some((mode) => mode === 'buy' || mode === 'swap');
+  const hasRentalMode = form.available_for.includes('rental');
+  const hasListingValue = Number(form.price) > 0;
+  const hasRentalPricing = !hasRentalMode || (Number(form.rental_price_per_day) > 0 && Number(form.rental_deposit) > 0);
+  const detailsReady = Boolean(form.title.trim() && form.description.trim() && (!needsListingValue || hasListingValue) && hasRentalPricing);
   const modesReady = form.available_for.length > 0 && !modeError;
+  const canSubmit = photos.length >= 3 && detailsReady && modesReady;
   const primaryPhoto = photos[0]?.url;
-  const previewPrice = form.price ? formatMoney(Number(form.price)) : 'Set price';
+  const previewPrice = needsListingValue
+    ? (form.price ? `${formatMoney(Number(form.price))} value` : 'Set buy/swap value')
+    : (form.rental_price_per_day ? `${formatMoney(Number(form.rental_price_per_day))}/day rent` : 'Set rent/day');
 
   useEffect(() => {
     let alive = true;
+    if (!needsListingValue) {
+      setPriceSuggestion(null);
+      return undefined;
+    }
+
     const timer = setTimeout(async () => {
       try {
         const params = new URLSearchParams({
@@ -80,7 +93,7 @@ const CreateListing = () => {
       alive = false;
       clearTimeout(timer);
     };
-  }, [form.category, form.condition, form.price]);
+  }, [form.category, form.condition, form.price, needsListingValue]);
 
   useEffect(() => {
     if (!editId) return;
@@ -89,15 +102,18 @@ const CreateListing = () => {
     api.get(`/api/listings/${editId}`)
       .then(({ data }) => {
         if (!alive) return;
+        const availableFor = data.available_for?.length ? data.available_for : ['buy'];
+        const listingNeedsValue = availableFor.some((mode) => mode === 'buy' || mode === 'swap');
         setForm({
           title: data.title || '',
           description: data.description || '',
           category: data.category || 'tops',
           size: data.size || 'M',
           condition: data.condition || 'B',
-          price: data.price ? String(data.price) : '',
+          gender_target: data.gender_target || 'unisex',
+          price: listingNeedsValue && data.price ? String(data.price) : '',
           locality: data.locality || LOCALITIES[0],
-          available_for: data.available_for?.length ? data.available_for : ['buy'],
+          available_for: availableFor,
           rental_price_per_day: data.rental_price_per_day ? String(data.rental_price_per_day) : '',
           rental_deposit: data.rental_deposit ? String(data.rental_deposit) : '',
           tags: Array.isArray(data.tags) ? data.tags.join(', ') : ''
@@ -160,11 +176,13 @@ const CreateListing = () => {
     event.preventDefault();
     if (photos.length < 3) return toast.error('Upload front, back, and defect/detail photos');
     if (modeError) return toast.error(modeError);
+    if (needsListingValue && !hasListingValue) return toast.error('Add a buy price or swap value');
+    if (hasRentalMode && !hasRentalPricing) return toast.error('Add rent per day and deposit');
     setBusy(true);
     try {
       const payload = {
         ...form,
-        price: Number(form.price),
+        price: needsListingValue ? Number(form.price) : null,
         tags: form.tags.split(',').map((item) => item.trim()).filter(Boolean),
         images: photos.map((photo) => photo.url),
         image_paths: photos.map((photo) => photo.path)
@@ -222,7 +240,7 @@ const CreateListing = () => {
             <label>Category<select value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })}>{CATEGORIES.map((item) => <option key={item}>{item}</option>)}</select></label>
             <label>Size<select value={form.size} onChange={(event) => setForm({ ...form, size: event.target.value })}>{SIZES.map((item) => <option key={item}>{item}</option>)}</select></label>
             <label>Condition<select value={form.condition} onChange={(event) => setForm({ ...form, condition: event.target.value })}>{CONDITIONS.map((item) => <option key={item}>{item}</option>)}</select></label>
-            <label>Price<input type="number" min="1" value={form.price} onChange={(event) => setForm({ ...form, price: event.target.value })} required /></label>
+            <label>For<select value={form.gender_target} onChange={(event) => setForm({ ...form, gender_target: event.target.value })}>{GENDER_TARGETS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
             <label>Locality<select value={form.locality} onChange={(event) => setForm({ ...form, locality: event.target.value })}>{LOCALITIES.map((item) => <option key={item}>{item}</option>)}</select></label>
             <label>Tags<input value={form.tags} onChange={(event) => setForm({ ...form, tags: event.target.value })} placeholder="vintage, cotton" /></label>
           </div>
@@ -230,13 +248,13 @@ const CreateListing = () => {
             <span>02</span>
             <div>
               <h2>Price and modes</h2>
-              <p>Choose whether this item can be bought, swapped, rented, or all three.</p>
+              <p>Buy and swap need an item value. Rent-only listings only need daily rent and deposit.</p>
             </div>
           </div>
           {priceSuggestion?.suggestion && (
             <div className="status-panel info price-suggestion-panel">
               <div>
-                <span>Suggested price</span>
+                <span>Suggested value</span>
                 <strong>{formatMoney(priceSuggestion.suggestion.min)} - {formatMoney(priceSuggestion.suggestion.max)}</strong>
                 <small>{formatMoney(priceSuggestion.suggestion.avg)} average - {pricePositionLabel[priceSuggestion.current_price_position] || 'No price set'}</small>
                 <small>{priceSourceLabel[priceSuggestion.based_on] || 'Price guide'} · {priceSuggestion.sample_size || 0} comparable sales</small>
@@ -248,10 +266,15 @@ const CreateListing = () => {
             {listingModes.map(([mode, label]) => <button key={mode} type="button" className={form.available_for.includes(mode) ? 'selected' : ''} onClick={() => toggleMode(mode)}>{label}</button>)}
           </div>
           {modeError && <div className="warning-line">{modeError}</div>}
+          {needsListingValue && (
+            <div className="form-grid single-field-grid">
+              <label>{form.available_for.includes('buy') ? 'Buy price' : 'Swap value'}<input type="number" min="1" value={form.price} onChange={(event) => setForm({ ...form, price: event.target.value })} required={needsListingValue} /></label>
+            </div>
+          )}
           {form.available_for.includes('rental') && (
             <div className="form-grid">
-              <label>Rent per day<input type="number" min="1" value={form.rental_price_per_day} onChange={(event) => setForm({ ...form, rental_price_per_day: event.target.value })} /></label>
-              <label>Deposit<input type="number" min="1" value={form.rental_deposit} onChange={(event) => setForm({ ...form, rental_deposit: event.target.value })} /></label>
+              <label>Rent per day<input type="number" min="1" value={form.rental_price_per_day} onChange={(event) => setForm({ ...form, rental_price_per_day: event.target.value })} required={hasRentalMode} /></label>
+              <label>Deposit<input type="number" min="1" value={form.rental_deposit} onChange={(event) => setForm({ ...form, rental_deposit: event.target.value })} required={hasRentalMode} /></label>
             </div>
           )}
           {isEditMode && listingStatus === 'delisted' && (
@@ -261,7 +284,7 @@ const CreateListing = () => {
               <small>Save changes here, then use Relist from the listing page or Seller dashboard.</small>
             </div>
           )}
-          <button className="primary-button" disabled={busy || photos.length < 3 || Boolean(modeError)}>{busy ? 'Working...' : (isEditMode ? 'Save changes' : 'Publish listing')}</button>
+          <button className="primary-button" disabled={busy || !canSubmit}>{busy ? 'Working...' : (isEditMode ? 'Save changes' : 'Publish listing')}</button>
         </section>
         <section className="upload-panel">
           <div className="listing-preview-card">
@@ -273,7 +296,7 @@ const CreateListing = () => {
             <div>
               <span>Live listing preview</span>
               <strong>{form.title || 'Untitled thrift piece'}</strong>
-              <p>{previewPrice} / {form.category} / Grade {form.condition}</p>
+              <p>{previewPrice} / {genderTargetLabel(form.gender_target)} / {form.category} / Grade {form.condition}</p>
               <small>{form.available_for.join(' + ') || 'Choose a mode'}</small>
             </div>
           </div>

@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {
   hasValidRentalPricing,
   normalizeAvailableFor,
+  rentOnlyFallbackPrice,
+  requiresListingPrice,
   requiresRentalPricing,
   validateAvailableFor
 } from '../utils/listingAvailability.js';
@@ -38,6 +40,15 @@ test('rental mode requires positive rental pricing', () => {
   assert.equal(requiresRentalPricing(['rental']), true);
   assert.equal(hasValidRentalPricing({ pricePerDay: 200, deposit: 1000 }), true);
   assert.equal(hasValidRentalPricing({ pricePerDay: 0, deposit: 1000 }), false);
+});
+
+test('buy and swap require a public listing value but rent-only does not', () => {
+  assert.equal(requiresListingPrice(['buy']), true);
+  assert.equal(requiresListingPrice(['swap']), true);
+  assert.equal(requiresListingPrice(['rental']), false);
+  assert.equal(requiresListingPrice(['rental', 'buy']), true);
+  assert.equal(rentOnlyFallbackPrice({ pricePerDay: 250, deposit: 1200 }), 1200);
+  assert.equal(rentOnlyFallbackPrice({ pricePerDay: 0, deposit: 0 }), null);
 });
 
 test('client listing mode helper matches server empty-state rule', () => {

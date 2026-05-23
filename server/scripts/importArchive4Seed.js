@@ -350,6 +350,13 @@ const generatedPrice = ({ sourceLabel, category, condition, seed }) => {
 
 const generatedRentalPrice = (price) => Math.max(80, roundPrice(price * 0.08));
 
+const inferGenderTarget = ({ sourceLabel = '', category = '', title = '', seed = '' }) => {
+  const text = `${sourceLabel} ${category} ${title}`.toLowerCase();
+  if (/(dress|skirt|top|jwellery|jewelry|jewellery|necklace)/.test(text)) return 'women';
+  if (/(pants|trousers|shorts|blazer|wallet)/.test(text)) return 'men';
+  return ['women', 'men', 'unisex'][randInt(0, 2, `${seed}:gender-target`)];
+};
+
 const generatedConditionNote = (condition) => [
     conditionCopy[condition],
     'Proof images are included so buyers can compare fabric, edges, and visible wear before checkout.'
@@ -406,6 +413,7 @@ const buildPlans = (pools) => {
       const price = generatedPrice({ sourceLabel: first.sourceLabel, category, condition, seed });
       const copy = generatedCopy({ category, sourceLabel: first.sourceLabel, condition, availableFor, seed });
       const title = copy.title;
+      const genderTarget = inferGenderTarget({ sourceLabel: first.sourceLabel, category, title, seed });
       const slug = `${safeSlug(category)}-${safeSlug(title)}-${index + 1}`;
 
       plans.push({
@@ -417,6 +425,7 @@ const buildPlans = (pools) => {
         price,
         condition,
         condition_suggestion: condition,
+        gender_target: genderTarget,
         available_for: availableFor,
         size: category === 'accessories' ? 'One Size' : sizes[(index + first.sourceLabel.length) % sizes.length],
         locality: localities[(index + category.length) % localities.length],
@@ -469,6 +478,7 @@ const serializeDataset = (root, pools, plans) => ({
     size: plan.size,
     condition: plan.condition,
     condition_suggestion: plan.condition_suggestion,
+    gender_target: plan.gender_target,
     price: plan.price,
     available_for: plan.available_for,
     locality: plan.locality,
@@ -660,6 +670,7 @@ const importPlans = async (plans) => {
       size: plan.size,
       condition: plan.condition,
       condition_suggestion: plan.condition_suggestion,
+      gender_target: plan.gender_target,
       price: plan.price,
       available_for: plan.available_for,
       images: imageUrls,
