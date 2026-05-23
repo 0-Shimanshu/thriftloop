@@ -62,3 +62,9 @@ doc for reference/*.zip
 
 # local setup notes with live dashboard credentials
 SETUP_DATA.md
+
+# project planning/showcase documents stay local and out of deploy commits
+docs/
+doc for reference/
+
+.vercel
