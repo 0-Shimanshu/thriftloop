@@ -1,4 +1,4 @@
-import { BarChart3, Camera, Heart, Leaf, MailCheck, MapPin, MessageCircle, PackageCheck, ReceiptText, Save, ShieldCheck, Sparkles, Store, Truck, Upload, UserRound, WalletCards, X } from 'lucide-react';
+import { BarChart3, Camera, Heart, Leaf, MailCheck, MapPin, MessageCircle, PackageCheck, PackageSearch, ReceiptText, Save, ShieldAlert, ShieldCheck, Sparkles, Store, Truck, Upload, UserRound, UsersRound, WalletCards, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -31,6 +31,20 @@ const tabs = [
   ['settings', 'Settings', UserRound]
 ];
 
+const adminTabs = [
+  ['overview', 'Profile', ShieldCheck],
+  ['operations', 'Operations', ShieldAlert],
+  ['settings', 'Settings', UserRound]
+];
+
+const adminQuickLinks = [
+  ['/admin', 'Command center', 'Platform overview, live queues, and release-window controls.', ShieldCheck],
+  ['/admin?tab=disputes', 'Dispute queue', 'Review evidence, choose an outcome, and trigger refund or release.', ShieldAlert],
+  ['/admin?tab=trust', 'User trust', 'Audit users and apply seller verification badges.', UsersRound],
+  ['/admin?tab=listings', 'Listing moderation', 'Force-delist unavailable or inappropriate marketplace posts.', PackageSearch],
+  ['/admin?tab=noshow', 'No-show review', 'Resolve meetup grace timer issues and disputed handoffs.', PackageCheck]
+];
+
 const metricConfig = [
   ['buyer_held', 'Held as buyer'],
   ['seller_pending', 'Pending release'],
@@ -52,6 +66,8 @@ const AccountHub = () => {
   const [saveBusy, setSaveBusy] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [avatarBusy, setAvatarBusy] = useState(false);
+  const isAdmin = profile?.role === 'admin';
+  const visibleTabs = useMemo(() => (isAdmin ? adminTabs : tabs), [isAdmin]);
 
   useEffect(() => {
     if (!profile?.id) return;
@@ -120,14 +136,19 @@ const AccountHub = () => {
     photos.length > 0
   ];
   const setupDone = setupItems.filter(Boolean).length;
-  const validTabKeys = useMemo(() => tabs.map(([key]) => key), []);
+  const validTabKeys = useMemo(() => visibleTabs.map(([key]) => key), [visibleTabs]);
 
   useEffect(() => {
     const requestedTab = searchParams.get('tab');
     if (requestedTab && validTabKeys.includes(requestedTab)) {
       setActive(requestedTab);
+    } else if (requestedTab && !validTabKeys.includes(requestedTab)) {
+      setActive('overview');
+      setSearchParams({}, { replace: true });
+    } else if (!validTabKeys.includes(active)) {
+      setActive('overview');
     }
-  }, [searchParams, validTabKeys]);
+  }, [searchParams, validTabKeys, active, setSearchParams]);
 
   const selectTab = (key) => {
     setActive(key);
@@ -240,7 +261,7 @@ const AccountHub = () => {
   }
 
   return (
-    <main className="account-hub-page">
+    <main className={isAdmin ? 'account-hub-page admin-profile-page' : 'account-hub-page'}>
       <section className="account-hero">
         <div className="account-hero-inner">
           <div className="account-avatar-block">
@@ -252,26 +273,39 @@ const AccountHub = () => {
             </label>
           </div>
           <div className="account-hero-copy">
-            <span>Account hub</span>
+            <span>{isAdmin ? 'Admin profile' : 'Account hub'}</span>
             <h1>{profile.name}</h1>
-            <p>{profile.bio || 'Set your public bio so buyers know your wardrobe style, pickup area, and listing standards.'}</p>
+            <p>{profile.bio || (isAdmin
+              ? 'Your operator identity for reviewing disputes, listing quality, seller trust, no-show flags, and escrow handoff exceptions.'
+              : 'Set your public bio so buyers know your wardrobe style, pickup area, and listing standards.')}</p>
             <div className="account-hero-meta">
               <span><MapPin size={15} /> {profile.locality || 'Locality not set'}</span>
               <span><MailCheck size={15} /> {profile.email}</span>
+              {isAdmin && <span><ShieldCheck size={15} /> Platform admin</span>}
               {profile.verified && <span><ShieldCheck size={15} /> Seller verified</span>}
             </div>
           </div>
           <div className="account-score-block">
-            <TrustScore score={profile.trust_score} />
-            <strong>{setupDone}/5</strong>
-            <span>setup complete</span>
+            {isAdmin ? (
+              <>
+                <ShieldCheck size={36} />
+                <strong>Admin</strong>
+                <span>operator access</span>
+              </>
+            ) : (
+              <>
+                <TrustScore score={profile.trust_score} />
+                <strong>{setupDone}/5</strong>
+                <span>setup complete</span>
+              </>
+            )}
           </div>
         </div>
       </section>
 
       <section className="account-shell">
         <nav className="account-tabs" aria-label="Account sections">
-          {tabs.map(([key, label, Icon]) => (
+          {visibleTabs.map(([key, label, Icon]) => (
             <button key={key} type="button" className={active === key ? 'selected' : ''} onClick={() => selectTab(key)}>
               <Icon size={17} />
               {label}
@@ -286,7 +320,46 @@ const AccountHub = () => {
           </div>
         )}
 
-        {active === 'overview' && (
+        {active === 'overview' && isAdmin && (
+          <section className="account-section admin-profile-overview">
+            <div className="account-section-heading">
+              <div>
+                <h2>Admin profile</h2>
+                <p>This account is intentionally separated from buyer and seller workflows. Use it to review marketplace health, resolve edge cases, and keep the demo operations clean.</p>
+              </div>
+              <Link className="secondary-button" to="/admin"><ShieldCheck size={16} /> Open command center</Link>
+            </div>
+
+            <div className="admin-profile-status-row">
+              <div><span>Role</span><strong>Platform administrator</strong></div>
+              <div><span>Auth</span><strong>{profile.auth_provider === 'google' ? 'Google OAuth' : 'Email account'}</strong></div>
+              <div><span>Email</span><strong>{profile.email_verified ? 'Verified' : 'Not verified'}</strong></div>
+              <div><span>Profile</span><strong>{setupDone}/5 ready</strong></div>
+            </div>
+
+            <div className="admin-profile-command-grid">
+              {adminQuickLinks.map(([to, label, copy, Icon]) => (
+                <Link key={to} to={to}>
+                  <Icon size={19} />
+                  <span>
+                    <strong>{label}</strong>
+                    <small>{copy}</small>
+                  </span>
+                </Link>
+              ))}
+            </div>
+
+            <div className="admin-profile-note">
+              <ShieldAlert size={20} />
+              <div>
+                <strong>Admin account rule</strong>
+                <p>Admin can inspect and resolve platform issues, but regular marketplace actions stay in buyer and seller accounts so the demo flow remains believable.</p>
+              </div>
+            </div>
+          </section>
+        )}
+
+        {active === 'overview' && !isAdmin && (
           <section className="account-section account-overview">
             <div className="account-section-heading">
               <div>
@@ -357,7 +430,43 @@ const AccountHub = () => {
           </section>
         )}
 
-        {active === 'wishlist' && (
+        {active === 'operations' && isAdmin && (
+          <section className="account-section admin-profile-operations">
+            <div className="account-section-heading">
+              <div>
+                <h2>Operations map</h2>
+                <p>Use this as the admin’s working profile: every link goes to the real review surface instead of mixing admin with shopping tabs.</p>
+              </div>
+            </div>
+            <div className="admin-ops-timeline">
+              {[
+                ['1', 'Watch the queue', 'Start in Command center to see disputes, rentals, users, listings, and recent transactions.'],
+                ['2', 'Review evidence', 'Open Disputes for original listing photos, filer proof, defense proof, notes, and escrow outcome.'],
+                ['3', 'Protect trust', 'Use User trust and No-shows to keep seller badges, penalties, and meetup outcomes consistent.'],
+                ['4', 'Close the loop', 'Open the transaction from the admin queue when you need the exact fulfillment state, return window, or rental return.']
+              ].map(([step, title, copy]) => (
+                <article key={step}>
+                  <span>{step}</span>
+                  <div>
+                    <strong>{title}</strong>
+                    <p>{copy}</p>
+                  </div>
+                </article>
+              ))}
+            </div>
+            <div className="admin-profile-action-rail">
+              {adminQuickLinks.slice(0, 5).map(([to, label, copy, Icon]) => (
+                <Link key={to} to={to}>
+                  <Icon size={18} />
+                  <strong>{label}</strong>
+                  <small>{copy}</small>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {active === 'wishlist' && !isAdmin && (
           <section className="account-section">
             <div className="account-section-heading">
               <div>
@@ -376,7 +485,7 @@ const AccountHub = () => {
           </section>
         )}
 
-        {active === 'wallet' && (
+        {active === 'wallet' && !isAdmin && (
           <section className="account-section">
             <div className="account-section-heading">
               <div>
@@ -401,7 +510,7 @@ const AccountHub = () => {
           </section>
         )}
 
-        {active === 'delivery' && (
+        {active === 'delivery' && !isAdmin && (
           <section className="account-section account-form-section">
             <div className="account-section-heading">
               <div>
@@ -424,7 +533,7 @@ const AccountHub = () => {
           </section>
         )}
 
-        {active === 'tryon' && (
+        {active === 'tryon' && !isAdmin && (
           <section className="account-section">
             <div className="account-section-heading">
               <div>
@@ -455,15 +564,15 @@ const AccountHub = () => {
           <section className="account-section account-form-section">
             <div className="account-section-heading">
               <div>
-                <h2>Settings</h2>
-                <p>Public profile, style preferences, account identity, and marketplace personalization.</p>
+                <h2>{isAdmin ? 'Admin settings' : 'Settings'}</h2>
+                <p>{isAdmin ? 'Update the visible admin identity used in account menus and review screens.' : 'Public profile, style preferences, account identity, and marketplace personalization.'}</p>
               </div>
             </div>
             <form className="account-line-form" onSubmit={saveProfile}>
               <label>Name<input value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label>
               <label>Locality<select value={form.locality || ''} onChange={(event) => setForm({ ...form, locality: event.target.value })}><option value="">Choose locality</option>{LOCALITIES.map((city) => <option key={city}>{city}</option>)}</select></label>
               <label className="full">Bio<textarea rows="4" value={form.bio || ''} onChange={(event) => setForm({ ...form, bio: event.target.value })} /></label>
-              <div className="account-pref-area full">
+              {!isAdmin && <div className="account-pref-area full">
                 {[
                   ['categories', 'Categories', CATEGORIES],
                   ['sizes', 'Sizes', SIZES],
@@ -480,7 +589,7 @@ const AccountHub = () => {
                     </div>
                   </div>
                 ))}
-              </div>
+              </div>}
               <div className="account-save-line">
                 <span>Login method: {profile.auth_provider === 'google' ? 'Google OAuth' : 'Email and password'}</span>
                 <button className="primary-button" disabled={saveBusy}><Save size={16} /> {saveBusy ? 'Saving...' : 'Save settings'}</button>

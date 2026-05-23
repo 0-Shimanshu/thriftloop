@@ -43,6 +43,13 @@ const AdminRoute = ({ children }) => {
   return isAdmin ? children : <Navigate to="/" replace />;
 };
 
+const NonAdminRoute = ({ children }) => {
+  const { user, isAdmin, loading } = useAuth();
+  if (loading) return <RouteFallback />;
+  if (!user) return <Navigate to="/login" replace />;
+  return isAdmin ? <Navigate to="/admin" replace /> : children;
+};
+
 const RouteFallback = () => (
   <main className="route-loading">
     <section>
@@ -89,8 +96,8 @@ const AppRoutes = () => (
         <Route path="/account" element={<PrivateRoute><AccountHub /></PrivateRoute>} />
         <Route path="/profile" element={<PrivateRoute><AccountHub /></PrivateRoute>} />
         <Route path="/profile-design-options" element={<ProfileDesignOptions />} />
-        <Route path="/vault" element={<PrivateRoute><VaultPage /></PrivateRoute>} />
-        <Route path="/orders" element={<PrivateRoute><VaultPage /></PrivateRoute>} />
+        <Route path="/vault" element={<NonAdminRoute><VaultPage /></NonAdminRoute>} />
+        <Route path="/orders" element={<NonAdminRoute><VaultPage /></NonAdminRoute>} />
         <Route path="/swap" element={<PrivateRoute><SwapEngine /></PrivateRoute>} />
         <Route path="/try-on" element={<PrivateRoute><TryOnStudio /></PrivateRoute>} />
         <Route path="/rental/:id" element={<PrivateRoute><RentalPage /></PrivateRoute>} />

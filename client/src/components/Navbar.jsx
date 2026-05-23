@@ -38,18 +38,18 @@ const Navbar = () => {
     ['/account?tab=settings', 'Settings', Settings]
   ];
   const adminLinks = [
+    ['/', 'Browse'],
     ['/admin', 'Command'],
     ['/admin?tab=disputes', 'Disputes'],
     ['/admin?tab=trust', 'Users'],
     ['/admin?tab=listings', 'Listings'],
-    ['/admin?tab=noshow', 'No-shows'],
-    ['/orders', 'Orders']
+    ['/admin?tab=noshow', 'No-shows']
   ];
   const adminAccountLinks = [
+    ['/account', 'Admin profile', UserRound],
     ['/admin', 'Command center', Shield],
     ['/admin?tab=disputes', 'Dispute queue', ShieldAlert],
     ['/admin?tab=trust', 'User trust', UsersRound],
-    ['/orders', 'Orders ledger', PackageCheck],
     ['/account?tab=settings', 'Settings', Settings]
   ];
 

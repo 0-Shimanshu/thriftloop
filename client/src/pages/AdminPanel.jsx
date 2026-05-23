@@ -1,10 +1,10 @@
-import { CheckCircle2, Clock3, PackageSearch, ShieldAlert, UsersRound } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { CheckCircle2, Clock3, Mail, MapPin, PackageSearch, Search, ShieldAlert, ShieldCheck, Store, UsersRound } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import PageState from '../components/PageState';
 import api from '../lib/api';
-import { formatMoney } from '../utils/constants';
+import { avatarFor, formatMoney } from '../utils/constants';
 import { applyImageFallback } from '../utils/imageFallback';
 
 const decisionOptions = [
@@ -125,6 +125,14 @@ const AdminPanel = () => {
   const [listings, setListings] = useState([]);
   const [disputes, setDisputes] = useState([]);
   const [noshow, setNoshow] = useState([]);
+  const [userQuery, setUserQuery] = useState('');
+  const [listingQuery, setListingQuery] = useState('');
+  const [listingStatus, setListingStatus] = useState('all');
+  const [transactionQuery, setTransactionQuery] = useState('');
+  const [transactionType, setTransactionType] = useState('all');
+  const [transactionStatus, setTransactionStatus] = useState('all');
+  const [noShowQuery, setNoShowQuery] = useState('');
+  const [noShowStatus, setNoShowStatus] = useState('all');
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
   const requestedTab = searchParams.get('tab') || 'overview';
@@ -202,6 +210,75 @@ const AdminPanel = () => {
     listings: stats?.listings ?? listings.length,
     noshow: noshow.length
   };
+  const filteredUsers = useMemo(() => {
+    const query = userQuery.trim().toLowerCase();
+    if (!query) return users;
+    return users.filter((user) => [user.name, user.email, user.locality]
+      .filter(Boolean)
+      .some((value) => String(value).toLowerCase().includes(query)));
+  }, [users, userQuery]);
+  const userSummary = useMemo(() => {
+    const verified = users.filter((user) => user.verified).length;
+    const average = users.length
+      ? users.reduce((sum, user) => sum + Number(user.trust_score || 0), 0) / users.length
+      : 0;
+    return { verified, unverified: Math.max(0, users.length - verified), average };
+  }, [users]);
+  const filteredListings = useMemo(() => {
+    const query = listingQuery.trim().toLowerCase();
+    return listings.filter((listing) => {
+      const statusMatch = listingStatus === 'all' || listing.status === listingStatus;
+      const searchMatch = !query || [listing.title, listing.category, listing.locality, listing.seller?.name, listing.seller?.email]
+        .filter(Boolean)
+        .some((value) => String(value).toLowerCase().includes(query));
+      return statusMatch && searchMatch;
+    });
+  }, [listings, listingQuery, listingStatus]);
+  const recentTransactions = stats?.recent_transactions || [];
+  const transactionTypes = useMemo(() => (
+    [...new Set(recentTransactions.map((txn) => txn.type).filter(Boolean))]
+  ), [recentTransactions]);
+  const transactionStatuses = useMemo(() => (
+    [...new Set(recentTransactions.map((txn) => txn.status).filter(Boolean))]
+  ), [recentTransactions]);
+  const filteredTransactions = useMemo(() => {
+    const query = transactionQuery.trim().toLowerCase();
+    return recentTransactions.filter((txn) => {
+      const typeMatch = transactionType === 'all' || txn.type === transactionType;
+      const statusMatch = transactionStatus === 'all' || txn.status === transactionStatus;
+      const created = txn.created_at ? new Date(txn.created_at).toLocaleString() : '';
+      const searchable = [
+        txn.type,
+        txn.status?.replaceAll('_', ' '),
+        txn.amount,
+        txn.id,
+        created
+      ].filter(Boolean).join(' ').toLowerCase();
+      return typeMatch && statusMatch && (!query || searchable.includes(query));
+    });
+  }, [recentTransactions, transactionQuery, transactionType, transactionStatus]);
+  const noShowStatuses = useMemo(() => (
+    [...new Set(noshow.map((item) => item.status).filter(Boolean))]
+  ), [noshow]);
+  const filteredNoShow = useMemo(() => {
+    const query = noShowQuery.trim().toLowerCase();
+    return noshow.filter((item) => {
+      const txn = item.transaction || {};
+      const listing = txn.listing || {};
+      const statusMatch = noShowStatus === 'all' || item.status === noShowStatus;
+      const searchable = [
+        item.status?.replaceAll('_', ' '),
+        listing.title,
+        listing.category,
+        txn.type,
+        txn.status?.replaceAll('_', ' '),
+        txn.amount,
+        item.noshow_filed_by,
+        item.id
+      ].filter(Boolean).join(' ').toLowerCase();
+      return statusMatch && (!query || searchable.includes(query));
+    });
+  }, [noshow, noShowQuery, noShowStatus]);
 
   return (
     <main className="admin-page page-shell admin-shell">
@@ -272,19 +349,65 @@ const AdminPanel = () => {
                 <h2>Recent transactions</h2>
                 <p>Latest marketplace activity for quick escalation checks.</p>
               </div>
+              <span className="admin-filter-count">{filteredTransactions.length} shown</span>
             </div>
-            <div className="admin-list compact">
-              {(stats.recent_transactions || []).map((txn) => (
-                <article key={txn.id} className="admin-row">
-                  <span>{txn.type}<small>{txn.status} - {new Date(txn.created_at).toLocaleString()}</small></span>
-                  <strong>{formatMoney(txn.amount)}</strong>
-                  <a className="secondary-button small" href={`/order/${txn.id}`}>Open order</a>
+            <div className="admin-transaction-toolbar">
+              <label className="admin-search-field admin-transaction-search">
+                <Search size={16} />
+                <input
+                  value={transactionQuery}
+                  onChange={(event) => setTransactionQuery(event.target.value)}
+                  placeholder="Search status, type, amount, date..."
+                />
+              </label>
+              <select value={transactionType} onChange={(event) => setTransactionType(event.target.value)}>
+                <option value="all">All types</option>
+                {transactionTypes.map((type) => (
+                  <option key={type} value={type}>{type.replaceAll('_', ' ')}</option>
+                ))}
+              </select>
+              <select value={transactionStatus} onChange={(event) => setTransactionStatus(event.target.value)}>
+                <option value="all">All statuses</option>
+                {transactionStatuses.map((status) => (
+                  <option key={status} value={status}>{status.replaceAll('_', ' ')}</option>
+                ))}
+              </select>
+              {(transactionQuery || transactionType !== 'all' || transactionStatus !== 'all') && (
+                <button
+                  type="button"
+                  className="secondary-button small"
+                  onClick={() => {
+                    setTransactionQuery('');
+                    setTransactionType('all');
+                    setTransactionStatus('all');
+                  }}
+                >
+                  Reset
+                </button>
+              )}
+            </div>
+            <div className="admin-list compact admin-transaction-scroll">
+              {filteredTransactions.map((txn) => (
+                <article key={txn.id} className="admin-row admin-transaction-row">
+                  <div className="admin-transaction-main">
+                    <span>{txn.type || 'transaction'}</span>
+                    <strong>{txn.status?.replaceAll('_', ' ') || 'unknown status'}</strong>
+                    <small>{txn.created_at ? new Date(txn.created_at).toLocaleString() : 'No timestamp'}</small>
+                  </div>
+                  <strong className="admin-transaction-amount">{formatMoney(txn.amount)}</strong>
+                  <a className="secondary-button small" href={`/order/${txn.id}`}>Review transaction</a>
                 </article>
               ))}
-              {stats.recent_transactions?.length === 0 && (
+              {recentTransactions.length === 0 && (
                 <div className="empty-state action-empty compact-empty">
                   <strong>No recent transactions</strong>
                   <span>New buy, swap, and rental transactions will appear here.</span>
+                </div>
+              )}
+              {recentTransactions.length > 0 && filteredTransactions.length === 0 && (
+                <div className="empty-state action-empty compact-empty">
+                  <strong>No transactions match</strong>
+                  <span>Clear one filter or search for a different status, type, amount, or date.</span>
                 </div>
               )}
             </div>
@@ -293,7 +416,7 @@ const AdminPanel = () => {
       )}
 
       {!loading && !loadError && tab === 'disputes' && (
-        <div className="admin-list">
+        <div className="admin-list admin-dispute-scroll">
           {disputes.map((dispute) => <DisputeReviewCard key={dispute.id} dispute={dispute} onResolve={resolve} />)}
           {disputes.length === 0 && (
             <div className="empty-state action-empty">
@@ -306,69 +429,178 @@ const AdminPanel = () => {
 
       {!loading && !loadError && tab === 'trust' && (
         <section className="trust-review-section">
-          <div className="section-heading">
+          <div className="section-heading admin-section-head">
             <div>
               <h2>Seller trust review</h2>
-              <p>Login identity is handled by Supabase Auth. This badge is only for marketplace trust after manual seller review.</p>
+              <p>Supabase Auth handles login identity. This directory is only for marketplace trust, public seller badges, and manual review.</p>
             </div>
           </div>
-          <div className="admin-list">{users.map((user) => (
-            <article key={user.id} className="admin-row">
-              <span>{user.name}<small>{user.email} - {user.verified ? 'Seller verified' : 'Seller not verified'}</small></span>
-              <strong>{Number(user.trust_score).toFixed(1)}</strong>
-              <button className="secondary-button small" onClick={() => trustVerify(user)}>{user.verified ? 'Remove verification' : 'Verify seller'}</button>
+          <div className="admin-directory-toolbar">
+            <label className="admin-search-field">
+              <Search size={17} />
+              <input value={userQuery} onChange={(event) => setUserQuery(event.target.value)} placeholder="Search name, email, locality..." />
+            </label>
+            <div className="admin-directory-stats">
+              <span><strong>{users.length}</strong> users</span>
+              <span><strong>{userSummary.verified}</strong> seller verified</span>
+              <span><strong>{userSummary.average.toFixed(1)}</strong> avg trust</span>
+            </div>
+          </div>
+          <div className="admin-person-list">{filteredUsers.map((user) => (
+            <article key={user.id} className="admin-person-row">
+              <Link to={`/storefront/${user.id}`} className="admin-person-main">
+                <img src={user.avatar_url || avatarFor(user.name)} alt={user.name || 'User'} onError={(event) => applyImageFallback(event, user.name || 'User')} />
+                <span>
+                  <strong>{user.name || 'Unnamed user'}</strong>
+                  <small><Mail size={13} /> {user.email}</small>
+                  <small><MapPin size={13} /> {user.locality || 'Locality not set'}</small>
+                </span>
+              </Link>
+              <div className="admin-person-trust">
+                <span>Trust score</span>
+                <strong>{Number(user.trust_score || 0).toFixed(1)}</strong>
+              </div>
+              <div className={user.verified ? 'admin-person-badge verified' : 'admin-person-badge'}>
+                <ShieldCheck size={16} />
+                <span>{user.verified ? 'Seller verified' : 'Needs review'}</span>
+              </div>
+              <div className="admin-person-actions">
+                <button className="secondary-button small" onClick={() => trustVerify(user)}>{user.verified ? 'Remove badge' : 'Verify seller'}</button>
+                <Link className="secondary-button small" to={`/storefront/${user.id}`}><Store size={14} /> Storefront</Link>
+              </div>
             </article>
           ))}
-          {users.length === 0 && (
-            <div className="empty-state action-empty">
-              <strong>No users loaded</strong>
-              <span>User trust and seller verification records will appear here once accounts exist.</span>
-            </div>
-          )}
+            {filteredUsers.length === 0 && (
+              <div className="empty-state action-empty">
+                <strong>No users found</strong>
+                <span>Try a different name, email, or locality.</span>
+              </div>
+            )}
           </div>
         </section>
       )}
 
       {!loading && !loadError && tab === 'listings' && (
-        <div className="admin-list">{listings.map((listing) => (
-          <article key={listing.id} className="admin-row">
-            <span>{listing.title}<small>{listing.status} - {listing.seller?.name}</small></span>
-            <strong>{formatMoney(listing.price)}</strong>
-            <button className="danger-button small" onClick={() => delist(listing.id)}>Delist</button>
-          </article>
-        ))}
-        {listings.length === 0 && (
-          <div className="empty-state action-empty">
-            <strong>No listings loaded</strong>
-            <span>Published marketplace items will appear here for moderation.</span>
+        <section className="admin-listing-moderation">
+          <div className="section-heading admin-section-head">
+            <div>
+              <h2>Listing moderation</h2>
+              <p>Review published, reserved, sold, and delisted pieces with seller context before taking action.</p>
+            </div>
           </div>
-        )}
-        </div>
+          <div className="admin-directory-toolbar">
+            <label className="admin-search-field">
+              <Search size={17} />
+              <input value={listingQuery} onChange={(event) => setListingQuery(event.target.value)} placeholder="Search title, seller, city..." />
+            </label>
+            <select className="admin-filter-select" value={listingStatus} onChange={(event) => setListingStatus(event.target.value)}>
+              <option value="all">All statuses</option>
+              <option value="active">Active</option>
+              <option value="reserved">Reserved</option>
+              <option value="sold">Sold</option>
+              <option value="rented">Rented</option>
+              <option value="delisted">Delisted</option>
+            </select>
+            <div className="admin-directory-stats">
+              <span><strong>{filteredListings.length}</strong> shown</span>
+              <span><strong>{listings.length}</strong> total</span>
+            </div>
+          </div>
+          <div className="admin-moderation-list">{filteredListings.map((listing) => (
+            <article key={listing.id} className="admin-listing-row">
+              <Link to={`/listing/${listing.id}`} className="admin-listing-main">
+                <img src={listing.images?.[0] || undefined} alt={listing.title} onError={(event) => applyImageFallback(event, listing.title)} />
+                <span>
+                  <strong>{listing.title}</strong>
+                  <small>{listing.category || 'Uncategorized'} - {listing.locality || 'No locality'}</small>
+                  <small>Seller: {listing.seller?.name || listing.seller?.email || 'Unknown'}</small>
+                </span>
+              </Link>
+              <span className={`status-badge ${listing.status}`}>{listing.status}</span>
+              <strong>{formatMoney(listing.price)}</strong>
+              <div className="admin-person-actions">
+                <Link className="secondary-button small" to={`/listing/${listing.id}`}>Open</Link>
+                <button className="danger-button small" disabled={listing.status === 'delisted'} onClick={() => delist(listing.id)}>Delist</button>
+              </div>
+            </article>
+          ))}
+            {filteredListings.length === 0 && (
+              <div className="empty-state action-empty">
+                <strong>No listings found</strong>
+                <span>Try a different search or status filter.</span>
+              </div>
+            )}
+          </div>
+        </section>
       )}
 
       {!loading && !loadError && tab === 'noshow' && (
-        <div className="admin-list">{noshow.map((item) => (
-          <article key={item.id} className="admin-row tall">
-            <span>
-              {item.status.replaceAll('_', ' ')}
-              <small>{item.transaction?.listing?.title || 'Transaction item'} - {formatMoney(item.transaction?.amount || 0)}</small>
-              <small>Filed by: {item.noshow_filed_by || 'Not recorded'}</small>
-            </span>
-            <div className="admin-actions">
-              <a className="secondary-button small" href={`/order/${item.transaction?.id}`}>View order</a>
-              <button className="secondary-button small" onClick={() => resolveNoshow(item.id, 'complete_handoff')}>Complete handoff</button>
-              <button className="secondary-button small" onClick={() => resolveNoshow(item.id, 'mark_disputed')}>Mark disputed</button>
-              <button className="danger-button small" onClick={() => resolveNoshow(item.id, 'refund_buyer')}>Refund buyer</button>
+        <section className="admin-noshow-section">
+          <div className="section-heading admin-section-head">
+            <div>
+              <h2>No-show review</h2>
+              <p>Resolve missed meetup handoffs, disputed grace windows, and cases where escrow needs an admin decision.</p>
             </div>
-          </article>
-        ))}
-        {noshow.length === 0 && (
-          <div className="empty-state action-empty">
-            <strong>No no-show flags</strong>
-            <span>Meetup grace timer issues will appear here for admin review and resolution.</span>
           </div>
-        )}
-        </div>
+          <div className="admin-directory-toolbar">
+            <label className="admin-search-field">
+              <Search size={17} />
+              <input value={noShowQuery} onChange={(event) => setNoShowQuery(event.target.value)} placeholder="Search item, status, amount, filed by..." />
+            </label>
+            <select className="admin-filter-select" value={noShowStatus} onChange={(event) => setNoShowStatus(event.target.value)}>
+              <option value="all">All no-shows</option>
+              {noShowStatuses.map((status) => (
+                <option key={status} value={status}>{status.replaceAll('_', ' ')}</option>
+              ))}
+            </select>
+            <div className="admin-directory-stats">
+              <span><strong>{filteredNoShow.length}</strong> shown</span>
+              <span><strong>{noshow.length}</strong> total</span>
+            </div>
+          </div>
+          <div className="admin-noshow-scroll">
+            {filteredNoShow.map((item) => {
+              const txn = item.transaction || {};
+              const listing = txn.listing || {};
+              const image = listing.images?.[0];
+              return (
+                <article key={item.id} className="admin-noshow-row">
+                  <div className="admin-noshow-main">
+                    <img src={image || undefined} alt={listing.title || 'No-show listing'} onError={(event) => applyImageFallback(event, listing.title || 'No-show listing')} />
+                    <span>
+                      <strong>{listing.title || 'Transaction item'}</strong>
+                      <small>{txn.type || 'handoff'} - {formatMoney(txn.amount || 0)}</small>
+                      <small>Transaction: {txn.status?.replaceAll('_', ' ') || 'No status recorded'}</small>
+                    </span>
+                  </div>
+                  <div className="admin-noshow-status">
+                    <span className={`status-badge ${item.status || ''}`}>{item.status?.replaceAll('_', ' ') || 'no-show'}</span>
+                    <small>Filed by</small>
+                    <strong>{item.noshow_filed_by ? item.noshow_filed_by.slice(0, 8) : 'Not recorded'}</strong>
+                  </div>
+                  <div className="admin-actions">
+                    {txn.id && <Link className="secondary-button small" to={`/order/${txn.id}`}>Review transaction</Link>}
+                    <button className="secondary-button small" onClick={() => resolveNoshow(item.id, 'complete_handoff')}>Complete handoff</button>
+                    <button className="secondary-button small" onClick={() => resolveNoshow(item.id, 'mark_disputed')}>Mark disputed</button>
+                    <button className="danger-button small" onClick={() => resolveNoshow(item.id, 'refund_buyer')}>Refund buyer</button>
+                  </div>
+                </article>
+              );
+            })}
+          {noshow.length === 0 && (
+            <div className="empty-state action-empty">
+              <strong>No no-show flags</strong>
+              <span>Meetup grace timer issues will appear here for admin review and resolution.</span>
+            </div>
+          )}
+            {noshow.length > 0 && filteredNoShow.length === 0 && (
+              <div className="empty-state action-empty">
+                <strong>No no-shows match</strong>
+                <span>Clear the filter or search a different item, amount, status, or user id.</span>
+              </div>
+            )}
+          </div>
+        </section>
       )}
     </main>
   );
